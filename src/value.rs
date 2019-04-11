@@ -6,6 +6,8 @@ use arena::Arena;
 use continuation::Continuation;
 use environment::Environment;
 use primitives::Primitive;
+use vm::{AllocationFrame, Closure};
+use std::rc::Rc;
 
 #[derive(Debug, PartialEq, Clone)]
 pub enum Value {
@@ -27,6 +29,10 @@ pub enum Value {
         body: Vec<usize>,
     },
     Primitive(Primitive),
+    AllocationFrame(Rc<AllocationFrame>),
+    AllocationValues(Vec<Value>),
+    Closure(Closure),
+    ProgramCounter(usize),
 }
 
 impl fmt::Display for Value {

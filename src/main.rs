@@ -25,6 +25,7 @@ mod repl;
 mod trampoline;
 mod util;
 mod value;
+mod vm;
 
 fn main() {
     let args: Vec<String> = env::args().collect();
