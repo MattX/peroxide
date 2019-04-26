@@ -1,18 +1,19 @@
-use std::cell::{Ref, RefMut};
+use std::cell::{Ref, RefMut, RefCell};
 use std::collections::HashMap;
 use std::option::Option;
+use std::rc::Rc;
 
 use arena::Arena;
 use value::Value;
 
 #[derive(Debug, PartialEq, Clone)]
 pub struct Environment {
-    parent: Option<usize>,
+    parent: Option<Rc<RefCell<Environment>>>,
     values: HashMap<String, usize>,
 }
 
 impl Environment {
-    pub fn new(parent: Option<usize>) -> Environment {
+    pub fn new(parent: Option<Rc<RefCell<Environment>>>) -> Environment {
         Environment {
             parent,
             values: HashMap::new(),
