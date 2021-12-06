@@ -33,12 +33,12 @@ pub struct Arena {
     symbol_map: RefCell<HashMap<String, RootPtr>>,
     gensym_counter: Cell<usize>,
     // TODO change these to RootPtrs
-    pub undefined: PoolPtr,
-    pub unspecific: PoolPtr,
-    pub eof: PoolPtr,
-    pub empty_list: PoolPtr,
-    pub t: PoolPtr,
-    pub f: PoolPtr,
+    pub undefined: RootPtr,
+    pub unspecific: RootPtr,
+    pub eof: RootPtr,
+    pub empty_list: RootPtr,
+    pub t: RootPtr,
+    pub f: RootPtr,
     heap: heap::RHeap,
 }
 
@@ -46,12 +46,12 @@ impl Arena {
     /// Moves a value into the arena, and returns a pointer to its new position.
     pub fn insert(&self, v: Value) -> PoolPtr {
         match v {
-            Value::Undefined => self.undefined,
-            Value::Unspecific => self.unspecific,
-            Value::EofObject => self.eof,
-            Value::EmptyList => self.empty_list,
-            Value::Boolean(true) => self.t,
-            Value::Boolean(false) => self.f,
+            Value::Undefined => self.undefined.pp(),
+            Value::Unspecific => self.unspecific.pp(),
+            Value::EofObject => self.eof.pp(),
+            Value::EmptyList => self.empty_list.pp(),
+            Value::Boolean(true) => self.t.pp(),
+            Value::Boolean(false) => self.f.pp(),
             Value::Symbol(s) => {
                 let res = self.symbol_map.borrow().get(&s).cloned();
                 match res {
@@ -104,7 +104,7 @@ impl Arena {
         macro_rules! root {
             ($i: ident, $x: expr) => {
                 roots.push(values.allocate_rooted($x));
-                let $i = roots.last().unwrap().ptr;
+                let $i = roots.last().unwrap();
             };
         }
 

@@ -30,9 +30,6 @@
 //!
 //! Another small thing is dealing with loopy trees as allowed by R7RS.
 
-// TODO basically everywhere in this file: methods that take an Interpreter don't also need an
-//      Arena.
-
 use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::fmt::{Display, Formatter};
@@ -486,7 +483,6 @@ impl<'a> Parser<'a> {
         let inner_env = Rc::new(RefCell::new(raw_env));
         let mut targets = Vec::new();
 
-        // TODO check that the formals are all distinct.
         for define_target in formals.values.iter() {
             define_in_env(
                 &self.interpreter.arena,
@@ -693,10 +689,7 @@ impl<'a> Parser<'a> {
 
         // TODO remove this somehow
         Ok(SyntaxElement::Quote(Box::new(Quote {
-            quoted: self
-                .interpreter
-                .arena
-                .root(self.interpreter.arena.unspecific),
+            quoted: self.interpreter.arena.unspecific,
         }))
         .with_source(source))
     }

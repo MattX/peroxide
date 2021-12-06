@@ -303,7 +303,6 @@ impl PoolPtr {
     }
 }
 
-#[cfg(any(debug_assertions, test))]
 impl PoolPtr {
     fn maybe_deref(&self) -> &PoolEntry {
         let pool = unsafe { &*self.pool };
