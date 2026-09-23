@@ -19,13 +19,13 @@ use std::fmt::Write;
 use std::path::Path;
 use std::sync::atomic::Ordering::Relaxed;
 
-use arena::Arena;
-use environment::ActivationFrame;
-use heap::{MarkStack, PoolPtr, RootPtr, Trace};
+use crate::arena::Arena;
+use crate::environment::ActivationFrame;
+use crate::heap::{MarkStack, PoolPtr, RootPtr, Trace};
 use num_bigint::BigInt;
-use primitives::PrimitiveImplementation;
-use value::{list_from_vec, Value};
-use {heap, read_many, Interpreter, INPUT_PORT_INDEX, OUTPUT_PORT_INDEX};
+use crate::primitives::PrimitiveImplementation;
+use crate::value::{list_from_vec, Value};
+use crate::{heap, read_many, Interpreter, INPUT_PORT_INDEX, OUTPUT_PORT_INDEX};
 
 static MAX_RECURSION_DEPTH: usize = 1000;
 

@@ -68,22 +68,22 @@
 
 use std::fmt::{Debug, Error, Formatter};
 
-use arena::Arena;
-use environment::{RcEnv, SharedFrameLayout};
-use heap::{PoolPtr, RootPtr};
+use crate::arena::Arena;
+use crate::environment::{RcEnv, SharedFrameLayout};
+use crate::heap::{PoolPtr, RootPtr};
 use num_traits::ToPrimitive;
-use primitives::char::*;
-use primitives::numeric::*;
-use primitives::object::*;
-use primitives::pair::*;
-pub use primitives::port::Port;
-use primitives::port::*;
-use primitives::string::*;
-use primitives::symbol::*;
-pub use primitives::syntactic_closure::SyntacticClosure;
-use primitives::syntactic_closure::*;
-use primitives::vector::*;
-use value::Value;
+use crate::primitives::char::*;
+use crate::primitives::numeric::*;
+use crate::primitives::object::*;
+use crate::primitives::pair::*;
+pub use crate::primitives::port::Port;
+use crate::primitives::port::*;
+use crate::primitives::string::*;
+use crate::primitives::symbol::*;
+pub use crate::primitives::syntactic_closure::SyntacticClosure;
+use crate::primitives::syntactic_closure::*;
+use crate::primitives::vector::*;
+use crate::value::Value;
 
 mod char;
 mod numeric;

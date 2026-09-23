@@ -28,8 +28,8 @@ use std::fmt::{Debug, Error, Formatter};
 use std::option::Option;
 use std::rc::Rc;
 
-use arena::Arena;
-use heap::{PoolPtr, RootPtr};
+use crate::arena::Arena;
+use crate::heap::{PoolPtr, RootPtr};
 
 pub struct BindingEnvironment {
     parent: Option<Rc<RefCell<BindingEnvironment>>>,

@@ -15,12 +15,12 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use arena::Arena;
-use environment;
-use environment::{Binding, BindingEnvironment, RcEnv};
-use heap::PoolPtr;
-use util::check_len;
-use value::{list_from_vec, Value};
+use crate::arena::Arena;
+use crate::environment;
+use crate::environment::{Binding, BindingEnvironment, RcEnv};
+use crate::heap::PoolPtr;
+use crate::util::check_len;
+use crate::value::{list_from_vec, Value};
 
 #[derive(Debug, PartialEq, Clone)]
 pub struct SyntacticClosure {

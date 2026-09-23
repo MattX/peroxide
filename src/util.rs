@@ -16,7 +16,7 @@ use num_bigint::BigInt;
 use num_complex::Complex;
 use num_rational::BigRational;
 use num_traits::{Signed, ToPrimitive, Zero};
-use value::Value;
+use crate::value::Value;
 
 /// Checks that a vector has at least `min`, at most `max` entries.
 // TODO this is not really idiomatic and should probably be made to return a boolean

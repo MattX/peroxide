@@ -30,12 +30,12 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::sync::Arc;
 use std::time::Instant;
 
-use arena::Arena;
-use environment::{ActivationFrame, BindingEnvironment, FrameLayout, RcEnv};
-use heap::{GcMode, RootPtr};
-use read::read_many;
-use syntax::Expr;
-use value::Value;
+use crate::arena::Arena;
+use crate::environment::{ActivationFrame, BindingEnvironment, FrameLayout, RcEnv};
+use crate::heap::{GcMode, RootPtr};
+use crate::read::read_many;
+use crate::syntax::Expr;
+use crate::value::Value;
 
 pub mod arena;
 pub mod compile;

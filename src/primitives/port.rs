@@ -16,12 +16,12 @@ use std::cell::{RefCell, RefMut};
 use std::fmt;
 use std::io::{Error, ErrorKind, Read};
 
-use arena::Arena;
-use heap;
-use heap::PoolPtr;
+use crate::arena::Arena;
+use crate::heap;
+use crate::heap::PoolPtr;
 use num_traits::ToPrimitive;
-use util::check_len;
-use value::Value;
+use crate::util::check_len;
+use crate::value::Value;
 
 pub trait TextInputPort {
     fn ready(&mut self) -> std::io::Result<bool>;

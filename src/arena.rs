@@ -15,11 +15,11 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
-use heap;
-use heap::{PoolPtr, RootPtr};
-use util::{is_numeric, simplify_numeric};
-use value::Value;
-use vm::Vm;
+use crate::heap;
+use crate::heap::{PoolPtr, RootPtr};
+use crate::util::{is_numeric, simplify_numeric};
+use crate::value::Value;
+use crate::vm::Vm;
 
 /// A frontend for Heap / RHeap that handles convenience operations.
 ///
@@ -137,7 +137,7 @@ impl Default for Arena {
 
 #[cfg(test)]
 mod tests {
-    use value::Value;
+    use crate::value::Value;
 
     use super::*;
 

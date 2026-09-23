@@ -41,8 +41,8 @@ use std::str::FromStr;
 use bitvec::bitbox;
 use bitvec::prelude::BitBox;
 use log::{debug, trace};
-use value::Value;
-use vm::Vm;
+use crate::value::Value;
+use crate::vm::Vm;
 
 const POOL_ENTRIES: u16 = 1 << 8;
 const FIRST_GC: usize = 1024 * 1024;

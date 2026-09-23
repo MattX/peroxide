@@ -15,14 +15,14 @@
 use std::cell::{Cell, RefCell};
 use std::iter::Peekable;
 
-use arena::Arena;
-use heap::RootPtr;
-use lex;
-use lex::{NumValue, Token};
+use crate::arena::Arena;
+use crate::heap::RootPtr;
+use crate::lex;
+use crate::lex::{NumValue, Token};
 use num_complex::Complex;
 use num_traits::cast::ToPrimitive;
-use util::simplify_numeric;
-use value::Value;
+use crate::util::simplify_numeric;
+use crate::value::Value;
 
 #[derive(Debug)]
 pub enum ParseResult {

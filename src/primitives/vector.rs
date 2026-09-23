@@ -16,12 +16,12 @@
 
 use std::cell::RefCell;
 
-use arena::Arena;
-use heap::PoolPtr;
+use crate::arena::Arena;
+use crate::heap::PoolPtr;
 use num_bigint::BigInt;
 use num_traits::ToPrimitive;
-use util::check_len;
-use value::Value;
+use crate::util::check_len;
+use crate::value::Value;
 
 pub fn vector_p(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
     check_len(args, Some(1), Some(1))?;

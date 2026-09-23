@@ -14,12 +14,12 @@
 
 use std::cell::RefCell;
 
-use arena::Arena;
-use environment::RcEnv;
-use heap::{MarkStack, PoolPtr, Trace};
-use syntax::{Application, Expr, Lambda};
-use value::Value;
-use vm::Instruction;
+use crate::arena::Arena;
+use crate::environment::RcEnv;
+use crate::heap::{MarkStack, PoolPtr, Trace};
+use crate::syntax::{Application, Expr, Lambda};
+use crate::value::Value;
+use crate::vm::Instruction;
 
 /// A unit of code corresponding to a function.
 #[derive(Debug, PartialEq, Clone)]

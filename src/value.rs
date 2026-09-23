@@ -15,16 +15,16 @@
 use std::cell::{Cell, RefCell};
 use std::fmt;
 
-use arena::Arena;
-use compile::CodeBlock;
-use environment::{ActivationFrame, RcEnv};
-use heap::PoolPtr;
+use crate::arena::Arena;
+use crate::compile::CodeBlock;
+use crate::environment::{ActivationFrame, RcEnv};
+use crate::heap::PoolPtr;
 use num_bigint::BigInt;
 use num_complex::Complex;
 use num_rational::BigRational;
-use primitives::{Port, Primitive, SyntacticClosure};
-use vm::Continuation;
-use {heap, util};
+use crate::primitives::{Port, Primitive, SyntacticClosure};
+use crate::vm::Continuation;
+use crate::{heap, util};
 
 // TODO box some of these, values are currently 56 bytes long oh no
 // TODO remove PartialEq and Clone. Clone should only be used in the numeric primitives library.

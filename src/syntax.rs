@@ -37,16 +37,16 @@ use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::rc::Rc;
 
-use arena::Arena;
-use environment::{
+use crate::arena::Arena;
+use crate::environment::{
     self, get_toplevel_afi, ActivationFrame, Binding, BindingEnvironment, Macro, RcEnv,
     SharedFrameLayout,
 };
-use heap::{PoolPtr, RootPtr};
-use primitives::SyntacticClosure;
-use util::check_len;
-use value::{list_from_vec, Value};
-use {compile, vm, Interpreter};
+use crate::heap::{PoolPtr, RootPtr};
+use crate::primitives::SyntacticClosure;
+use crate::util::check_len;
+use crate::value::{list_from_vec, Value};
+use crate::{compile, vm, Interpreter};
 
 const MAX_MACRO_EXPANSION: usize = 1000;
 

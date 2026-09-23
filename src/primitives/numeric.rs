@@ -16,16 +16,16 @@ use std::cell::RefCell;
 use std::convert::TryFrom;
 use std::ops::{Neg, Rem};
 
-use arena::Arena;
-use heap::PoolPtr;
+use crate::arena::Arena;
+use crate::heap::PoolPtr;
 use num_bigint::BigInt;
 use num_complex::Complex;
 use num_integer::Integer;
 use num_rational::BigRational;
 use num_traits::{pow, Float, One, Signed, ToPrimitive, Zero};
-use util::{check_len, is_numeric, rational_to_f64};
-use value::Value;
-use {lex, read};
+use crate::util::{check_len, is_numeric, rational_to_f64};
+use crate::value::Value;
+use crate::{lex, read};
 
 macro_rules! simple_operator {
     ($inner_name:ident, $operator:tt) => {
