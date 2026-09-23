@@ -540,7 +540,7 @@ fn call_cc(int: &Interpreter, vm: &mut Vm) -> Result<(), Error> {
         stack: vm.stack.clone(),
         return_stack: vm.return_stack.clone(),
     };
-    let cont_r = arena.insert(Value::Continuation(cont));
+    let cont_r = arena.insert_rooted(Value::Continuation(cont));
     let af = vm.value.long_lived().get_activation_frame().borrow();
     if af.values.len() != 1 {
         return Err(raise_string(
@@ -550,7 +550,7 @@ fn call_cc(int: &Interpreter, vm: &mut Vm) -> Result<(), Error> {
     }
     let new_af = ActivationFrame {
         parent: None,
-        values: vec![cont_r],
+        values: vec![cont_r.pp()],
     };
     vm.set_value(arena.insert(Value::ActivationFrame(RefCell::new(new_af))));
     vm.fun = af.values[0];
@@ -687,6 +687,9 @@ impl heap::Trace for Continuation {
     fn trace(&self, v: &mut heap::MarkStack) {
         for obj in self.stack.iter() {
             v.push(*obj);
+        }
+        for rp in self.return_stack.iter() {
+            v.push(rp.code_block);
         }
     }
 }

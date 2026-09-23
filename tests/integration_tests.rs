@@ -410,6 +410,28 @@ fn call_cc() {
 }
 
 #[test]
+fn call_cc_roots_continuation_during_argument_frame_allocation() {
+    let interpreter = Interpreter::new(GcMode::DebugHeavy);
+    assert_eq!(
+        Value::Integer(1.into()),
+        execute(&interpreter, "(%call/cc (lambda (c) (c 1)))").unwrap()
+    );
+}
+
+#[test]
+fn call_cc_traces_saved_return_code_block() {
+    let interpreter = Interpreter::new(GcMode::DebugHeavy);
+    assert_eq!(
+        Value::Integer(2.into()),
+        execute(
+            &interpreter,
+            "(define k #f) (%call/cc (lambda (c) (set! k c) 1)) (k 2)",
+        )
+        .unwrap()
+    );
+}
+
+#[test]
 fn do_macro() {
     assert_eq!(
         Value::Integer(5.into()),
