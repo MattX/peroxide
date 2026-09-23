@@ -15,12 +15,13 @@
 use std::cell::{Cell, RefCell};
 use std::iter::Peekable;
 
+use num_complex::Complex;
+use num_traits::cast::ToPrimitive;
+
 use crate::arena::Arena;
 use crate::heap::RootPtr;
 use crate::lex;
 use crate::lex::{NumValue, Token};
-use num_complex::Complex;
-use num_traits::cast::ToPrimitive;
 use crate::util::simplify_numeric;
 use crate::value::Value;
 

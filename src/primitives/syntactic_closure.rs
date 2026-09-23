@@ -20,7 +20,7 @@ use crate::environment;
 use crate::environment::{Binding, BindingEnvironment, RcEnv};
 use crate::heap::PoolPtr;
 use crate::util::check_len;
-use crate::value::{list_from_vec, Value};
+use crate::value::{Value, list_from_vec};
 
 #[derive(Debug, PartialEq, Clone)]
 pub struct SyntacticClosure {

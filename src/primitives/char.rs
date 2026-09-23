@@ -14,10 +14,11 @@
 
 use std::cell::RefCell;
 
-use crate::arena::Arena;
-use crate::heap::PoolPtr;
 use num_bigint::BigInt;
 use num_traits::ToPrimitive;
+
+use crate::arena::Arena;
+use crate::heap::PoolPtr;
 use crate::util::check_len;
 use crate::value::Value;
 

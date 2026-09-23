@@ -41,6 +41,7 @@ use std::str::FromStr;
 use bitvec::bitbox;
 use bitvec::prelude::BitBox;
 use log::{debug, trace};
+
 use crate::value::Value;
 use crate::vm::Vm;
 
@@ -167,7 +168,12 @@ impl Pool {
                 }));
             }
 
-            unsafe { std::mem::transmute::<_, [PoolEntry; POOL_ENTRIES as usize]>(data) }
+            unsafe {
+                std::mem::transmute::<
+                    [MaybeUninit<PoolEntry>; 256],
+                    [PoolEntry; POOL_ENTRIES as usize],
+                >(data)
+            }
         };
         let pool = Pool {
             data,
@@ -263,21 +269,10 @@ impl Pool {
     }
 }
 
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Debug, Eq, PartialEq, Clone, Copy)]
 pub struct PoolPtr {
     pool: *mut Pool,
     idx: u16,
-}
-
-impl Copy for PoolPtr {}
-
-impl Clone for PoolPtr {
-    fn clone(&self) -> Self {
-        Self {
-            pool: self.pool,
-            idx: self.idx,
-        }
-    }
 }
 
 impl Deref for PoolPtr {
@@ -564,7 +559,7 @@ impl RootPtr {
 mod test {
     use std::cell::RefCell;
 
-    use crate::heap::{Pool, RHeap, POOL_ENTRIES};
+    use crate::heap::{POOL_ENTRIES, Pool, RHeap};
     use crate::value::Value;
 
     #[test]

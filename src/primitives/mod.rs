@@ -68,10 +68,11 @@
 
 use std::fmt::{Debug, Error, Formatter};
 
+use num_traits::ToPrimitive;
+
 use crate::arena::Arena;
 use crate::environment::{RcEnv, SharedFrameLayout};
 use crate::heap::{PoolPtr, RootPtr};
-use num_traits::ToPrimitive;
 use crate::primitives::char::*;
 use crate::primitives::numeric::*;
 use crate::primitives::object::*;

@@ -15,8 +15,8 @@
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Write};
 
-use rustyline::error::ReadlineError;
 use rustyline::Editor;
+use rustyline::error::ReadlineError;
 
 #[derive(Debug)]
 pub enum GetLineError {

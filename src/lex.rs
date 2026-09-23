@@ -16,8 +16,9 @@ use std::iter::Peekable;
 
 use num_bigint::{BigInt, Sign};
 use num_rational::BigRational;
-use num_traits::identities::Zero;
 use num_traits::Pow;
+use num_traits::identities::Zero;
+
 use crate::util;
 
 const EXPT_MARKERS: [char; 10] = ['e', 'E', 's', 'S', 'f', 'F', 'd', 'D', 'l', 'L'];
@@ -221,9 +222,9 @@ where
             || token_s.starts_with("-inf.0")
             || token_s.starts_with("+nan.0")
             || token_s.starts_with("-nan.0"))
-        {
-            return parse_number(&token, 10, Exactness::Default).map(Token::Num);
-        }
+    {
+        return parse_number(&token, 10, Exactness::Default).map(Token::Num);
+    }
     Ok(Token::Symbol(token_s))
 }
 
@@ -365,9 +366,7 @@ fn parse_simple_number(s: &[char], base: u8, exactness: Exactness) -> Result<Num
             ));
         }
         Ok(NumValue::Real(x))
-    } else if s.contains(&'.')
-        || (base == 10 && s[1..].iter().any(|x| EXPT_MARKERS.contains(x)))
-    {
+    } else if s.contains(&'.') || (base == 10 && s[1..].iter().any(|x| EXPT_MARKERS.contains(x))) {
         if base != 10 {
             return Err(format!(
                 "real is specified in base {}, but only base 10 is supported",
@@ -445,9 +444,9 @@ fn parse_float(s: &[char]) -> Option<BigRational> {
 
 fn parse_special_real(s: &[char]) -> Option<f64> {
     match s.iter().collect::<String>().as_ref() {
-        "+inf.0" => Some(std::f64::INFINITY),
-        "-inf.0" => Some(std::f64::NEG_INFINITY),
-        "+nan.0" | "-nan.0" => Some(std::f64::NAN),
+        "+inf.0" => Some(f64::INFINITY),
+        "-inf.0" => Some(f64::NEG_INFINITY),
+        "+nan.0" | "-nan.0" => Some(f64::NAN),
         _ => None,
     }
 }

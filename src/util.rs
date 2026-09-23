@@ -16,19 +16,22 @@ use num_bigint::BigInt;
 use num_complex::Complex;
 use num_rational::BigRational;
 use num_traits::{Signed, ToPrimitive, Zero};
+
 use crate::value::Value;
 
 /// Checks that a vector has at least `min`, at most `max` entries.
 // TODO this is not really idiomatic and should probably be made to return a boolean
 pub fn check_len<T>(v: &[T], min: Option<usize>, max: Option<usize>) -> Result<(), String> {
     if let Some(m) = min
-        && v.len() < m {
-            return Err(format!("too few values, expecting at least {}", m));
-        };
+        && v.len() < m
+    {
+        return Err(format!("too few values, expecting at least {}", m));
+    };
     if let Some(m) = max
-        && v.len() > m {
-            return Err(format!("too many values, expecting at most {}", m));
-        };
+        && v.len() > m
+    {
+        return Err(format!("too many values, expecting at most {}", m));
+    };
     Ok(())
 }
 
@@ -115,16 +118,16 @@ pub fn rational_to_f64(v: &BigRational) -> f64 {
 pub fn integer_to_float(v: &BigInt) -> f64 {
     v.to_f64().unwrap_or_else(|| {
         if v.is_positive() {
-            std::f64::INFINITY
+            f64::INFINITY
         } else {
-            std::f64::NEG_INFINITY
+            f64::NEG_INFINITY
         }
     })
 }
 
 pub fn bigint_to_i64(b: &BigInt) -> i64 {
-    let min_i64: BigInt = std::i64::MIN.into();
-    let max_i64: BigInt = std::i64::MAX.into();
+    let min_i64: BigInt = i64::MIN.into();
+    let max_i64: BigInt = i64::MAX.into();
     let clamped = std::cmp::max(std::cmp::min(b, &max_i64), &min_i64);
     clamped.to_i64().unwrap()
 }

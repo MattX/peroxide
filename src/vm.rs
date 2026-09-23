@@ -19,13 +19,14 @@ use std::fmt::Write;
 use std::path::Path;
 use std::sync::atomic::Ordering::Relaxed;
 
+use num_bigint::BigInt;
+
 use crate::arena::Arena;
 use crate::environment::ActivationFrame;
 use crate::heap::{MarkStack, PoolPtr, RootPtr, Trace};
-use num_bigint::BigInt;
 use crate::primitives::PrimitiveImplementation;
-use crate::value::{list_from_vec, Value};
-use crate::{heap, read_many, Interpreter, INPUT_PORT_INDEX, OUTPUT_PORT_INDEX};
+use crate::value::{Value, list_from_vec};
+use crate::{INPUT_PORT_INDEX, Interpreter, OUTPUT_PORT_INDEX, heap, read_many};
 
 static MAX_RECURSION_DEPTH: usize = 1000;
 
@@ -231,7 +232,7 @@ fn run_one_instruction(int: &Interpreter, vm: &mut Vm) -> Result<bool, Error> {
                 .long_lived()
                 .get_activation_frame()
                 .borrow_mut()
-                .set(arena, 0, index, vm.value);
+                .set(0, index, vm.value);
             vm.set_value(arena.unspecific);
         }
         Instruction::LoadGlobal { index } => {
@@ -240,7 +241,7 @@ fn run_one_instruction(int: &Interpreter, vm: &mut Vm) -> Result<bool, Error> {
                     .long_lived()
                     .get_activation_frame()
                     .borrow()
-                    .get(arena, 0, index),
+                    .get(0, index),
             );
         }
         Instruction::LoadGlobalChecked { index } => {
@@ -249,7 +250,7 @@ fn run_one_instruction(int: &Interpreter, vm: &mut Vm) -> Result<bool, Error> {
                     .long_lived()
                     .get_activation_frame()
                     .borrow()
-                    .get(arena, 0, index),
+                    .get(0, index),
             );
             if vm.value == arena.undefined {
                 return Err(raise_string(
@@ -266,7 +267,7 @@ fn run_one_instruction(int: &Interpreter, vm: &mut Vm) -> Result<bool, Error> {
                 .long_lived()
                 .get_activation_frame()
                 .borrow_mut()
-                .set(arena, depth, index, vm.value);
+                .set(depth, index, vm.value);
             vm.set_value(arena.unspecific);
         }
         Instruction::LoadLexical { depth, index } => {
@@ -275,12 +276,12 @@ fn run_one_instruction(int: &Interpreter, vm: &mut Vm) -> Result<bool, Error> {
                     .long_lived()
                     .get_activation_frame()
                     .borrow()
-                    .get(arena, depth, index),
+                    .get(depth, index),
             );
         }
         Instruction::LoadLexicalChecked { depth, index } => {
             let frame = vm.env.long_lived().get_activation_frame().borrow();
-            vm.set_value(frame.get(arena, depth, index));
+            vm.set_value(frame.get(depth, index));
             if vm.value == arena.undefined {
                 let current_depth = frame.depth();
                 return Err(raise_string(

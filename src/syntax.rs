@@ -39,14 +39,14 @@ use std::rc::Rc;
 
 use crate::arena::Arena;
 use crate::environment::{
-    self, get_toplevel_afi, ActivationFrame, Binding, BindingEnvironment, Macro, RcEnv,
-    SharedFrameLayout,
+    self, ActivationFrame, Binding, BindingEnvironment, Macro, RcEnv, SharedFrameLayout,
+    get_toplevel_afi,
 };
 use crate::heap::{PoolPtr, RootPtr};
 use crate::primitives::SyntacticClosure;
 use crate::util::check_len;
-use crate::value::{list_from_vec, Value};
-use crate::{compile, vm, Interpreter};
+use crate::value::{Value, list_from_vec};
+use crate::{Interpreter, compile, vm};
 
 const MAX_MACRO_EXPANSION: usize = 1000;
 
@@ -101,7 +101,11 @@ impl fmt::Debug for Lambda {
         write!(
             f,
             "Lambda{{ name = {:?} required_arg_count = {}, has_rest_parameter = {}, defines = {:?}, expressions = {:?} }}",
-            self.name, self.required_arg_count, self.has_rest_parameter, self.defines, self.expressions
+            self.name,
+            self.required_arg_count,
+            self.has_rest_parameter,
+            self.defines,
+            self.expressions
         )
     }
 }
@@ -153,7 +157,7 @@ pub fn parse_expr(
 ) -> Result<Expr, String> {
     // TODO remove the hold? It says just above that we don't need it...
     let _value_hold = arena.root(value);
-    let (env, value) = resolve_syntactic_closure(arena, env, value)?;
+    let (env, value) = resolve_syntactic_closure(env, value)?;
     match &*value {
         Value::Symbol(s) => Ok(Expr::Reference(Box::new(construct_reference(
             &env, af_info, s,
@@ -211,11 +215,11 @@ fn parse_pair(
     cdr: PoolPtr,
 ) -> Result<Expr, String> {
     let rest = cdr.list_to_vec()?;
-    let (car_env, resolved_car) = resolve_syntactic_closure(arena, env, car)?;
+    let (car_env, resolved_car) = resolve_syntactic_closure(env, car)?;
     match &*resolved_car {
         Value::Symbol(s) => match match_symbol(&car_env, s) {
-            Symbol::Quote => parse_quote(arena, env, &rest, false),
-            Symbol::SyntaxQuote => parse_quote(arena, env, &rest, true),
+            Symbol::Quote => parse_quote(arena, &rest, false),
+            Symbol::SyntaxQuote => parse_quote(arena, &rest, true),
             Symbol::If => parse_if(arena, vms, env, af_info, &rest),
             Symbol::Begin => parse_begin(arena, vms, env, af_info, &rest),
             Symbol::Lambda => parse_lambda(arena, vms, env, af_info, &rest),
@@ -236,7 +240,7 @@ fn parse_pair(
     }
 }
 
-fn parse_quote(arena: &Arena, env: &RcEnv, rest: &[PoolPtr], syntax: bool) -> Result<Expr, String> {
+fn parse_quote(arena: &Arena, rest: &[PoolPtr], syntax: bool) -> Result<Expr, String> {
     if rest.len() != 1 {
         Err(format!("quote expected 1 argument, got {}.", rest.len()))
     } else if syntax {
@@ -244,7 +248,7 @@ fn parse_quote(arena: &Arena, env: &RcEnv, rest: &[PoolPtr], syntax: bool) -> Re
             quoted: arena.root(rest[0]),
         })))
     } else {
-        let quoted = arena.root(strip_syntactic_closure(env, rest[0]));
+        let quoted = arena.root(strip_syntactic_closure(rest[0]));
         Ok(Expr::Quote(Box::new(Quote { quoted })))
     }
 }
@@ -343,21 +347,22 @@ fn parse_split_lambda(
                 &inner_afi,
                 define_data.target.get_name(),
             )?;
-            match get_in_env(&inner_env, &define_data.target) { Some(Binding::Variable(v)) => {
-                Ok(Expr::Set(Box::new(Set {
+            match get_in_env(&inner_env, &define_data.target) {
+                Some(Binding::Variable(v)) => Ok(Expr::Set(Box::new(Set {
                     altitude: v.altitude,
                     depth: inner_afi.borrow().altitude - v.altitude,
                     index: v.index,
                     value,
-                })))
-            } _ => {
-                panic!(
-                    "Expected {} in {:?} to be a variable, was {:?}.",
-                    define_data.target.show(),
-                    inner_env,
-                    get_in_env(&inner_env, &define_data.target)
-                );
-            }}
+                }))),
+                _ => {
+                    panic!(
+                        "Expected {} in {:?} to be a variable, was {:?}.",
+                        define_data.target.show(),
+                        inner_env,
+                        get_in_env(&inner_env, &define_data.target)
+                    );
+                }
+            }
         })
         .collect::<Result<Vec<Expr>, String>>()?;
 
@@ -722,11 +727,12 @@ fn parse_compile_run_macro(
 }
 
 fn make_frame(arena: &Arena, global_frame: PoolPtr, af_info: &SharedFrameLayout) -> PoolPtr {
-    let parent = match af_info.borrow().parent.clone() { Some(p) => {
-        p
-    } _ => {
-        return global_frame;
-    }};
+    let parent = match af_info.borrow().parent.clone() {
+        Some(p) => p,
+        _ => {
+            return global_frame;
+        }
+    };
     let entries = af_info.borrow().slot_count;
     let mut frame = ActivationFrame {
         parent: Some(make_frame(arena, global_frame, &parent)),
@@ -746,7 +752,7 @@ fn expand_macro_full(
     let expr = arena.root(expr);
     let mut expanded = expand_macro(arena, vms, env, mac, expr)?;
     let mut macro_count = 0;
-    while let Some(m) = get_macro(arena, env, expanded.pp()) {
+    while let Some(m) = get_macro(env, expanded.pp()) {
         macro_count += 1;
         if macro_count > MAX_MACRO_EXPANSION {
             return Err("Maximum macro expansion depth reached.".into());
@@ -781,10 +787,10 @@ fn expand_macro(
     vms.eval_expr(&syntax_tree)
 }
 
-fn get_macro(arena: &Arena, env: &RcEnv, expr: PoolPtr) -> Option<Macro> {
+fn get_macro(env: &RcEnv, expr: PoolPtr) -> Option<Macro> {
     match &*expr {
         Value::Pair(car, _cdr) => {
-            let (res_env, res_car) = resolve_syntactic_closure(arena, env, car.get()).unwrap();
+            let (res_env, res_car) = resolve_syntactic_closure(env, car.get()).unwrap();
             match &*res_car {
                 Value::Symbol(s) => match match_symbol(&res_env, s) {
                     Symbol::Macro(m) => Some(m),
@@ -848,13 +854,12 @@ fn collect_internal_defines(
     let mut i = 0_usize;
 
     for statement in body.iter() {
-        let expanded_statement = match get_macro(arena, env, *statement) { Some(m) => {
-            expand_macro_full(arena, vms, env, m, *statement)?
-        } _ => {
-            *statement
-        }};
+        let expanded_statement = match get_macro(env, *statement) {
+            Some(m) => expand_macro_full(arena, vms, env, m, *statement)?,
+            _ => *statement,
+        };
         if let Value::Pair(car, cdr) = &*expanded_statement {
-            let (res_env, res_car) = resolve_syntactic_closure(arena, env, car.get())?;
+            let (res_env, res_car) = resolve_syntactic_closure(env, car.get())?;
             if let Value::Symbol(s) = &*res_car {
                 match match_symbol(&res_env, s) {
                     Symbol::Define => {
@@ -890,11 +895,7 @@ fn collect_internal_defines(
     Ok((defines, rest))
 }
 
-fn resolve_syntactic_closure(
-    arena: &Arena,
-    env: &RcEnv,
-    value: PoolPtr,
-) -> Result<(RcEnv, PoolPtr), String> {
+fn resolve_syntactic_closure(env: &RcEnv, value: PoolPtr) -> Result<(RcEnv, PoolPtr), String> {
     if let Value::SyntacticClosure(SyntacticClosure {
         closed_env,
         free_variables,
@@ -907,15 +908,15 @@ fn resolve_syntactic_closure(
             .expect("syntactic closure created with non-environment argument");
         let inner_env =
             environment::combine_syntactic_environments(closed_env, env, free_variables)?;
-        resolve_syntactic_closure(arena, &inner_env, *expr)
+        resolve_syntactic_closure(&inner_env, *expr)
     } else {
         Ok((env.clone(), value))
     }
 }
 
-fn strip_syntactic_closure(env: &RcEnv, value: PoolPtr) -> PoolPtr {
+fn strip_syntactic_closure(value: PoolPtr) -> PoolPtr {
     if let Value::SyntacticClosure(SyntacticClosure { expr, .. }) = &*value {
-        strip_syntactic_closure(env, *expr)
+        strip_syntactic_closure(*expr)
     } else {
         value
     }

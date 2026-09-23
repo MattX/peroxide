@@ -23,10 +23,10 @@ use std::env;
 use std::str::FromStr;
 
 use clap::{App, Arg};
+use peroxide::Interpreter;
 use peroxide::heap::GcMode;
 use peroxide::lex::{SegmentationResult, Token};
 use peroxide::repl::{FileRepl, GetLineError, ReadlineRepl, Repl, StdIoRepl};
-use peroxide::Interpreter;
 
 fn main() {
     pretty_env_logger::init();

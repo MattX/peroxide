@@ -15,13 +15,14 @@
 use std::cell::{Cell, RefCell};
 use std::fmt;
 
+use num_bigint::BigInt;
+use num_complex::Complex;
+use num_rational::BigRational;
+
 use crate::arena::Arena;
 use crate::compile::CodeBlock;
 use crate::environment::{ActivationFrame, RcEnv};
 use crate::heap::PoolPtr;
-use num_bigint::BigInt;
-use num_complex::Complex;
-use num_rational::BigRational;
 use crate::primitives::{Port, Primitive, SyntacticClosure};
 use crate::vm::Continuation;
 use crate::{heap, util};
@@ -340,7 +341,7 @@ pub fn eqv(left: PoolPtr, right: PoolPtr) -> bool {
         (Value::Boolean(a), Value::Boolean(b)) => a == b,
         (Value::Symbol(a), Value::Symbol(b)) => a == b,
         (Value::Integer(a), Value::Integer(b)) => a == b,
-        (Value::Real(a), Value::Real(b)) => (a - b).abs() < std::f64::EPSILON,
+        (Value::Real(a), Value::Real(b)) => (a - b).abs() < f64::EPSILON,
         (Value::Character(a), Value::Character(b)) => a == b,
         (Value::EmptyList, Value::EmptyList) => true,
         (Value::Pair(_, _), Value::Pair(_, _)) => left == right,

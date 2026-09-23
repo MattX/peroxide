@@ -14,12 +14,13 @@
 
 use std::cell::{Ref, RefCell, RefMut};
 
+use num_bigint::BigInt;
+
 use crate::arena::Arena;
 use crate::heap::PoolPtr;
-use num_bigint::BigInt;
 use crate::primitives::try_get_index;
 use crate::util::check_len;
-use crate::value::{list_from_vec, Value};
+use crate::value::{Value, list_from_vec};
 
 pub fn string_p(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
     check_len(args, Some(1), Some(1))?;
@@ -35,7 +36,7 @@ pub fn make_string(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
             return Err(format!(
                 "invalid initial character: {}",
                 args[1].pretty_print()
-            ))
+            ));
         }
     };
     let length = try_get_index(args[0])?;

@@ -16,13 +16,14 @@ use std::cell::RefCell;
 use std::convert::TryFrom;
 use std::ops::{Neg, Rem};
 
-use crate::arena::Arena;
-use crate::heap::PoolPtr;
 use num_bigint::BigInt;
 use num_complex::Complex;
 use num_integer::Integer;
 use num_rational::BigRational;
-use num_traits::{pow, Float, One, Signed, ToPrimitive, Zero};
+use num_traits::{Float, One, Signed, ToPrimitive, Zero, pow};
+
+use crate::arena::Arena;
+use crate::heap::PoolPtr;
 use crate::util::{check_len, is_numeric, rational_to_f64};
 use crate::value::Value;
 use crate::{lex, read};
@@ -246,7 +247,7 @@ pub fn real_part(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
             return Err(format!(
                 "real-part: non-numeric value {}",
                 args[0].pretty_print()
-            ))
+            ));
         }
     })
 }
@@ -264,7 +265,7 @@ pub fn imag_part(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
             return Err(format!(
                 "real-part: non-numeric value {}",
                 args[0].pretty_print()
-            ))
+            ));
         }
     }))
 }
@@ -356,7 +357,7 @@ pub fn expt(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
             let realistic_exponent = exponent.to_u32();
             realistic_exponent
                 .map(|re| Value::Integer(base.pow(re)))
-                .unwrap_or(Value::Real(std::f64::INFINITY))
+                .unwrap_or(Value::Real(f64::INFINITY))
         }
         _ => return Err("only integer exponentiation is supported".to_string()),
     };
@@ -556,7 +557,7 @@ pub fn make_rectangular(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, Stri
                 "arguments must be real: {}, {}",
                 args[0].pretty_print(),
                 args[1].pretty_print()
-            ))
+            ));
         }
     };
     Ok(arena.insert(res))
@@ -575,15 +576,16 @@ pub fn make_polar(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
     }
     let magnitude = as_real(magnitude);
     let angle = as_real(angle);
-    match (magnitude, angle) { (Value::Real(magnitude), Value::Real(angle)) => {
-        Ok(arena.insert(Value::ComplexReal(Complex::from_polar(magnitude, angle))))
-    } _ => {
-        Err(format!(
+    match (magnitude, angle) {
+        (Value::Real(magnitude), Value::Real(angle)) => {
+            Ok(arena.insert(Value::ComplexReal(Complex::from_polar(magnitude, angle))))
+        }
+        _ => Err(format!(
             "arguments must be real: {}, {}",
             args[0].pretty_print(),
             args[1].pretty_print()
-        ))
-    }}
+        )),
+    }
 }
 
 /// Takes an argument list (vector of arena pointers), returns a vector of numeric values or
@@ -688,9 +690,9 @@ fn as_rational(n: &Value) -> Value {
 fn bigint_to_f64(b: &BigInt) -> f64 {
     b.to_f64().unwrap_or_else(|| {
         if b.is_positive() {
-            std::f64::INFINITY
+            f64::INFINITY
         } else {
-            std::f64::NEG_INFINITY
+            f64::NEG_INFINITY
         }
     })
 }

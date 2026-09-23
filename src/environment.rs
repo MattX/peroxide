@@ -249,11 +249,11 @@ impl ActivationFrame {
         self.parent.map(|p| p.long_lived().get_activation_frame())
     }
 
-    pub fn get(&self, arena: &Arena, depth: usize, index: usize) -> PoolPtr {
+    pub fn get(&self, depth: usize, index: usize) -> PoolPtr {
         if depth == 0 {
             self.values[index]
         } else if let Some(p) = self.get_parent() {
-            p.borrow().get(arena, depth - 1, index)
+            p.borrow().get(depth - 1, index)
         } else {
             panic!("Accessing depth with no parent.")
         }
@@ -280,11 +280,11 @@ impl ActivationFrame {
         }
     }
 
-    pub fn set(&mut self, arena: &Arena, depth: usize, index: usize, value: PoolPtr) {
+    pub fn set(&mut self, depth: usize, index: usize, value: PoolPtr) {
         if depth == 0 {
             self.values[index] = value;
         } else if let Some(p) = self.get_parent() {
-            p.borrow_mut().set(arena, depth - 1, index, value);
+            p.borrow_mut().set(depth - 1, index, value);
         } else {
             panic!("Accessing depth with no parent.");
         }
@@ -292,8 +292,7 @@ impl ActivationFrame {
 }
 
 /// Compile-time information about an activation frame.
-#[derive(Debug)]
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct FrameLayout {
     pub parent: Option<Rc<RefCell<FrameLayout>>>,
     pub altitude: usize,
@@ -309,7 +308,6 @@ impl FrameLayout {
         entry_index
     }
 }
-
 
 pub fn extend_af_info(af_info: &SharedFrameLayout) -> SharedFrameLayout {
     let new_af_info = FrameLayout {

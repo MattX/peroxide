@@ -14,10 +14,10 @@
 
 extern crate peroxide;
 
+use peroxide::Interpreter;
 use peroxide::heap::{GcMode, RootPtr};
 use peroxide::read::read_many;
 use peroxide::value::Value;
-use peroxide::Interpreter;
 
 fn execute(vm_state: &Interpreter, code: &str) -> Result<Value, String> {
     execute_rooted(vm_state, code).map(|e| (*e.pp()).clone())

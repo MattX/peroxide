@@ -16,10 +16,11 @@ use std::cell::{RefCell, RefMut};
 use std::fmt;
 use std::io::{Error, ErrorKind, Read};
 
+use num_traits::ToPrimitive;
+
 use crate::arena::Arena;
 use crate::heap;
 use crate::heap::PoolPtr;
-use num_traits::ToPrimitive;
 use crate::util::check_len;
 use crate::value::Value;
 
@@ -69,7 +70,7 @@ fn read_char_helper(reader: &mut impl Read) -> std::io::Result<char> {
                     ))
                 } else {
                     Err(e)
-                }
+                };
             }
             Ok(b) => buf[i] = b,
         }
