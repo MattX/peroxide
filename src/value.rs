@@ -174,7 +174,7 @@ impl Value {
                         s.push(')');
                     } else {
                         s.push(' ');
-                        _print_pair(&*b.get(), s);
+                        _print_pair(&b.get(), s);
                     }
                 }
                 Value::EmptyList => {

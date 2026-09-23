@@ -271,7 +271,7 @@ pub fn imag_part(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
 
 pub fn number_p(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
     check_len(args, Some(1), Some(1))?;
-    Ok(arena.insert(Value::Boolean(is_numeric(&*args[0]))))
+    Ok(arena.insert(Value::Boolean(is_numeric(&args[0]))))
 }
 
 pub fn real_p(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
@@ -285,13 +285,13 @@ pub fn real_p(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
 pub fn rational_p(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
     check_len(args, Some(1), Some(1))?;
     Ok(arena.insert(Value::Boolean(
-        is_integer(&*args[0]) || is_rational(&*args[0]),
+        is_integer(&args[0]) || is_rational(&args[0]),
     )))
 }
 
 pub fn integer_p(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
     check_len(args, Some(1), Some(1))?;
-    Ok(arena.insert(Value::Boolean(is_integer(&*args[0]))))
+    Ok(arena.insert(Value::Boolean(is_integer(&args[0]))))
 }
 
 pub fn exact_p(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
@@ -331,7 +331,7 @@ pub fn inexact(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
     if !is_numeric(&args[0]) {
         return Err(format!("not a number: {}", args[0].pretty_print()));
     }
-    Ok(arena.insert(as_real(&*args[0])))
+    Ok(arena.insert(as_real(&args[0])))
 }
 
 pub fn exact(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
@@ -592,7 +592,7 @@ pub fn make_polar(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
 /// TODO: we probably shouldn't collect into a vector because it makes basic math slow af.
 fn numeric_vec(args: &[PoolPtr]) -> Result<Vec<&Value>, String> {
     for arg in args {
-        if !is_numeric(&*arg) {
+        if !is_numeric(arg) {
             return Err(format!("{} is not numeric", arg.pretty_print()));
         }
     }

@@ -298,8 +298,8 @@ impl PoolPtr {
     /// not true; unless there is a rooting issue, the &Value will likely live for much longer.
     ///
     /// This method just makes Rust understand the &Value lasts for as long as needed.
-    pub fn long_lived<'a, 'b>(&'a self) -> &'b Value {
-        unsafe { std::mem::transmute::<&Value, _>(&*self) }
+    pub fn long_lived<'b>(&self) -> &'b Value {
+        unsafe { std::mem::transmute::<&Value, _>(self) }
     }
 }
 
@@ -537,7 +537,7 @@ impl Deref for RootPtr {
     type Target = Value;
 
     fn deref(&self) -> &Self::Target {
-        &*self.ptr
+        &self.ptr
     }
 }
 

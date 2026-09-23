@@ -62,7 +62,7 @@ fn do_main(args: Vec<String>) -> Result<(), String> {
     ctrlc::set_handler(move || {
         interruptor_clone.interrupt();
     })
-    .map_err(|e| format!("error setting Ctrl+C handler: {}", e.to_string()))?;
+    .map_err(|e| format!("error setting Ctrl+C handler: {}", e))?;
 
     if let Some(path) = options.stdlib_file {
         interpreter.initialize(&path)?;

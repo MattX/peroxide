@@ -85,7 +85,7 @@ pub fn lex(input: &str) -> Result<Vec<Token>, String> {
                 consume_to_newline(&mut it);
                 continue;
             }
-            let token = if c.is_digit(10) {
+            let token = if c.is_ascii_digit() {
                 consume_number(&mut it)?
             } else if c == '.' || c == '-' || c == '+' {
                 consume_sign_or_dot(&mut it)?
@@ -213,18 +213,17 @@ where
     if token_s == "." {
         return Ok(Token::Dot);
     }
-    if let Some(c) = token.get(1) {
-        if c.is_ascii_digit()
+    if let Some(c) = token.get(1)
+        && (c.is_ascii_digit()
             || token_s == "+i"
             || token_s == "-i"
             || token_s.starts_with("+inf.0")
             || token_s.starts_with("-inf.0")
             || token_s.starts_with("+nan.0")
-            || token_s.starts_with("-nan.0")
+            || token_s.starts_with("-nan.0"))
         {
             return parse_number(&token, 10, Exactness::Default).map(Token::Num);
         }
-    }
     Ok(Token::Symbol(token_s))
 }
 
@@ -366,7 +365,7 @@ fn parse_simple_number(s: &[char], base: u8, exactness: Exactness) -> Result<Num
             ));
         }
         Ok(NumValue::Real(x))
-    } else if s.iter().any(|x| *x == '.')
+    } else if s.contains(&'.')
         || (base == 10 && s[1..].iter().any(|x| EXPT_MARKERS.contains(x)))
     {
         if base != 10 {
@@ -407,7 +406,7 @@ fn parse_float(s: &[char]) -> Option<BigRational> {
     let (mantissa_s, mut exponent) = if let Some(pos) = exponent_position {
         (
             &s[..pos],
-            (&s[pos + 1..])
+            s[pos + 1..]
                 .iter()
                 .collect::<String>()
                 .parse::<i64>()

@@ -21,16 +21,14 @@ use crate::value::Value;
 /// Checks that a vector has at least `min`, at most `max` entries.
 // TODO this is not really idiomatic and should probably be made to return a boolean
 pub fn check_len<T>(v: &[T], min: Option<usize>, max: Option<usize>) -> Result<(), String> {
-    if let Some(m) = min {
-        if v.len() < m {
+    if let Some(m) = min
+        && v.len() < m {
             return Err(format!("too few values, expecting at least {}", m));
-        }
-    };
-    if let Some(m) = max {
-        if v.len() > m {
+        };
+    if let Some(m) = max
+        && v.len() > m {
             return Err(format!("too many values, expecting at most {}", m));
-        }
-    };
+        };
     Ok(())
 }
 

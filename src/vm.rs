@@ -523,7 +523,7 @@ fn apply(int: &Interpreter, vm: &mut Vm, tail: bool) -> Result<(), Error> {
     let vec = af.values[n_args - 1]
         .list_to_vec()
         .map_err(|e| raise_string(arena, e))?;
-    values.extend(vec.into_iter());
+    values.extend(vec);
     let new_af = ActivationFrame {
         parent: None,
         values,

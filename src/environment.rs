@@ -188,7 +188,7 @@ impl BindingEnvironment {
     }
 
     pub fn parent(&self) -> Option<&RcEnv> {
-        (&self.parent).as_ref()
+        self.parent.as_ref()
     }
 
     pub fn mark_initialized(&mut self, name: &str) {
@@ -293,6 +293,7 @@ impl ActivationFrame {
 
 /// Compile-time information about an activation frame.
 #[derive(Debug)]
+#[derive(Default)]
 pub struct FrameLayout {
     pub parent: Option<Rc<RefCell<FrameLayout>>>,
     pub altitude: usize,
@@ -309,15 +310,6 @@ impl FrameLayout {
     }
 }
 
-impl Default for FrameLayout {
-    fn default() -> Self {
-        FrameLayout {
-            parent: None,
-            altitude: 0,
-            slot_count: 0,
-        }
-    }
-}
 
 pub fn extend_af_info(af_info: &SharedFrameLayout) -> SharedFrameLayout {
     let new_af_info = FrameLayout {

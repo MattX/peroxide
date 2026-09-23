@@ -39,7 +39,7 @@ pub fn make_string(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
         }
     };
     let length = try_get_index(args[0])?;
-    let s: String = std::iter::repeat(c).take(length).collect();
+    let s: String = std::iter::repeat_n(c, length).collect();
     Ok(arena.insert(Value::String(RefCell::new(s))))
 }
 
@@ -125,21 +125,21 @@ pub fn string_append(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String>
     Ok(arena.insert(Value::String(RefCell::new(result))))
 }
 
-fn get_borrowed_string(v: &PoolPtr) -> Result<Ref<String>, String> {
+fn get_borrowed_string(v: &PoolPtr) -> Result<Ref<'_, String>, String> {
     Ok(v.long_lived()
         .try_get_string()
         .ok_or_else(|| format!("not a string: {}", v.pretty_print()))?
         .borrow())
 }
 
-fn get_mut_borrowed_string(v: &PoolPtr) -> Result<RefMut<String>, String> {
+fn get_mut_borrowed_string(v: &PoolPtr) -> Result<RefMut<'_, String>, String> {
     Ok(v.long_lived()
         .try_get_string()
         .ok_or_else(|| format!("not a string: {}", v.pretty_print()))?
         .borrow_mut())
 }
 
-fn to_string_vec(args: &[PoolPtr]) -> Result<Vec<Ref<String>>, String> {
+fn to_string_vec(args: &[PoolPtr]) -> Result<Vec<Ref<'_, String>>, String> {
     args.iter()
         .map(|v| {
             v.try_get_string()

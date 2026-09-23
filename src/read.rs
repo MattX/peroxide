@@ -164,7 +164,7 @@ where
 {
     let mut result: Vec<u8> = Vec::new();
 
-    if None == it.peek() {
+    if it.peek().is_none() {
         return Err(ParseResult::ParseError(
             "Unexpected end of vector.".to_string(),
         ));
@@ -202,7 +202,7 @@ where
     let mut roots = Vec::new();
     let mut result = Vec::new();
 
-    if None == it.peek() {
+    if it.peek().is_none() {
         return Err(ParseResult::ParseError(
             "Unexpected end of vector.".to_string(),
         ));

@@ -212,7 +212,7 @@ pub fn syntactic_closure_expression(_arena: &Arena, args: &[PoolPtr]) -> Result<
 
 pub fn gensym(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
     check_len(args, Some(0), Some(1))?;
-    let base_name = if let Some(v) = args.get(0) {
+    let base_name = if let Some(v) = args.first() {
         Some(
             v.try_get_string()
                 .map(|s| s.borrow().clone())

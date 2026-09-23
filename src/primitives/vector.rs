@@ -40,7 +40,7 @@ pub fn make_vector(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
     let l = l
         .to_usize()
         .ok_or_else(|| format!("make-vector: vector cannot have negative length: {}", l))?;
-    let v: Vec<PoolPtr> = std::iter::repeat(fill).take(l as usize).collect();
+    let v: Vec<PoolPtr> = std::iter::repeat_n(fill, l).collect();
     Ok(arena.insert(Value::Vector(RefCell::new(v))))
 }
 
