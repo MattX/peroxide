@@ -264,7 +264,7 @@ impl Pool {
                 selr.free_ref(u16::try_from(i_mark).unwrap(), debug)
             }
         }
-        selr.marked.set_all(false);
+        selr.marked.fill(false);
         init - selr.allocated
     }
 }

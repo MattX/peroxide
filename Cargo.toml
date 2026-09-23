@@ -7,9 +7,9 @@ publish = false
 edition = "2024"
 
 [dependencies]
-bitvec = "0.22"
+bitvec = "1.1.1"
 clap = "2.34"
-ctrlc = "3.2"
+ctrlc = "3.5"
 log = "0.4"
 num-bigint = "0.4"
 num-complex = "0.4"
@@ -17,7 +17,7 @@ num-integer = "0.1"
 num-rational = "0.4"
 num-traits = "0.2"
 rustyline = "8.2"
-pretty_env_logger = "0.4"
+pretty_env_logger = "0.5"
 
 [profile.release]
 debug = true
