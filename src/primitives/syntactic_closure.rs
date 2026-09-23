@@ -17,7 +17,7 @@ use std::rc::Rc;
 
 use arena::Arena;
 use environment;
-use environment::{Environment, EnvironmentValue, RcEnv};
+use environment::{Binding, BindingEnvironment, RcEnv};
 use heap::PoolPtr;
 use util::check_len;
 use value::{list_from_vec, Value};
@@ -37,7 +37,7 @@ impl SyntacticClosure {
             .try_get_environment()
             .expect("syntactic closure created with non-env")
             .clone();
-        let inner_env = Rc::new(RefCell::new(Environment::new(Some(env))));
+        let inner_env = Rc::new(RefCell::new(BindingEnvironment::new(Some(env))));
         let inner_env_val = Value::Environment(inner_env.clone());
         RefCell::replace(&self.closed_env, arena.insert(inner_env_val));
         inner_env
@@ -90,8 +90,8 @@ pub fn make_syntactic_closure(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr
 /// Resolve an identifier in a given environment.
 ///
 /// The outer Result is an error if the passed `val` is not a valid identifier. The inner
-/// Option<EnvironmentValue> corresponds to the normal return type for an environment query.
-fn get_in_env(env: &RcEnv, val: PoolPtr) -> Result<Option<EnvironmentValue>, String> {
+/// Option<Binding> corresponds to the normal return type for an environment query.
+fn get_in_env(env: &RcEnv, val: PoolPtr) -> Result<Option<Binding>, String> {
     match &*val {
         Value::Symbol(s) => Ok(env.borrow().get(s)),
         Value::SyntacticClosure(SyntacticClosure {
@@ -103,7 +103,8 @@ fn get_in_env(env: &RcEnv, val: PoolPtr) -> Result<Option<EnvironmentValue>, Str
             let closed_env = borrow
                 .try_get_environment()
                 .expect("Syntactic closure created with non-environment argument.");
-            let inner_env = environment::filter(closed_env, env, free_variables)?;
+            let inner_env =
+                environment::combine_syntactic_environments(closed_env, env, free_variables)?;
             get_in_env(&inner_env, *expr)
         }
         _ => Err(format!("non-identifier: {}", val.pretty_print())),
@@ -134,10 +135,10 @@ pub fn identifier_equal_p(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, St
 
     let res = match (binding1, binding2) {
         (None, None) => coerce_symbol(args[1]) == coerce_symbol(args[3]),
-        (Some(EnvironmentValue::Variable(v1)), Some(EnvironmentValue::Variable(v2))) => {
+        (Some(Binding::Variable(v1)), Some(Binding::Variable(v2))) => {
             v1.altitude == v2.altitude && v1.index == v2.index
         }
-        (Some(EnvironmentValue::Macro(m1)), Some(EnvironmentValue::Macro(m2))) => {
+        (Some(Binding::Macro(m1)), Some(Binding::Macro(m2))) => {
             // Lambdas are unique so no need to check environment equality
             m1.lambda.pp() == m2.lambda.pp()
         }

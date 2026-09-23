@@ -69,7 +69,7 @@
 use std::fmt::{Debug, Error, Formatter};
 
 use arena::Arena;
-use environment::{RcAfi, RcEnv};
+use environment::{RcEnv, SharedFrameLayout};
 use heap::{PoolPtr, RootPtr};
 use num_traits::ToPrimitive;
 use primitives::char::*;
@@ -292,7 +292,7 @@ impl PartialEq for Primitive {
 pub fn register_primitives(
     arena: &Arena,
     global_environment: &RcEnv,
-    afi: &RcAfi,
+    afi: &SharedFrameLayout,
     global_frame: &RootPtr,
 ) {
     let frame = global_frame.pp().long_lived().get_activation_frame();

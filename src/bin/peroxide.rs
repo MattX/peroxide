@@ -141,7 +141,7 @@ fn rep(vm_state: &Interpreter, toks: Vec<Vec<Token>>, silent: bool) -> Result<()
         let parse_value = peroxide::read::read_tokens(&vm_state.arena, &token_vector)
             .map_err(|e| println!("parse error: {:?}", e))?;
 
-        match vm_state.parse_compile_run(parse_value) {
+        match vm_state.eval_datum(parse_value) {
             Ok(v) => {
                 if !silent {
                     println!(" => {}", v.pp().pretty_print())

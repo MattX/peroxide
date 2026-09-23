@@ -15,9 +15,9 @@
 use std::cell::RefCell;
 
 use arena::Arena;
-use ast::{Application, Lambda, SyntaxElement};
 use environment::RcEnv;
-use heap::{Inventory, PoolPtr, PtrVec};
+use heap::{MarkStack, PoolPtr, Trace};
+use syntax::{Application, Expr, Lambda};
 use value::Value;
 use vm::Instruction;
 
@@ -25,16 +25,16 @@ use vm::Instruction;
 #[derive(Debug, PartialEq, Clone)]
 pub struct CodeBlock {
     pub name: Option<String>,
-    pub arity: usize,
-    pub dotted: bool,
+    pub required_arg_count: usize,
+    pub has_rest_parameter: bool,
     pub instructions: Vec<Instruction>,
     pub constants: Vec<PoolPtr>,
     pub code_blocks: Vec<PoolPtr>,
     pub environment: RcEnv,
 }
 
-impl Inventory for CodeBlock {
-    fn inventory(&self, v: &mut PtrVec) {
+impl Trace for CodeBlock {
+    fn trace(&self, v: &mut MarkStack) {
         for &c in self.constants.iter() {
             v.push(c);
         }
@@ -45,11 +45,16 @@ impl Inventory for CodeBlock {
 }
 
 impl CodeBlock {
-    pub fn new(name: Option<String>, arity: usize, dotted: bool, environment: RcEnv) -> Self {
+    pub fn new(
+        name: Option<String>,
+        required_arg_count: usize,
+        has_rest_parameter: bool,
+        environment: RcEnv,
+    ) -> Self {
         CodeBlock {
             name,
-            arity,
-            dotted,
+            required_arg_count,
+            has_rest_parameter,
             instructions: vec![],
             constants: vec![],
             code_blocks: vec![],
@@ -75,11 +80,7 @@ impl CodeBlock {
     }
 }
 
-pub fn compile_toplevel(
-    arena: &Arena,
-    tree: &SyntaxElement,
-    environment: RcEnv,
-) -> Result<PoolPtr, String> {
+pub fn compile_toplevel(arena: &Arena, tree: &Expr, environment: RcEnv) -> Result<PoolPtr, String> {
     let mut code_block = CodeBlock::new(Some("[toplevel]".into()), 0, false, environment);
 
     // rooted_vec is a bit of a hack to avoid accidentally GCing code blocks.
@@ -99,24 +100,24 @@ pub fn compile_toplevel(
 
 pub fn compile(
     arena: &Arena,
-    tree: &SyntaxElement,
+    tree: &Expr,
     code: &mut CodeBlock,
     tail: bool,
     rv: PoolPtr,
 ) -> Result<(), String> {
     match tree {
-        SyntaxElement::Quote(q) => {
+        Expr::Quote(q) => {
             let idx = code.push_constant(q.quoted.pp());
             code.push(Instruction::Constant(idx));
         }
-        SyntaxElement::If(i) => {
+        Expr::If(i) => {
             compile(arena, &i.cond, code, false, rv)?;
             let cond_jump = code.code_size();
-            code.push(Instruction::NoOp); // Is rewritten as a conditional jump below
+            code.push(Instruction::UnpatchedJump); // Is rewritten as a conditional jump below
             compile(arena, &i.t, code, tail, rv)?;
             let mut true_end = code.code_size();
             if let Some(ref f) = i.f {
-                code.push(Instruction::NoOp);
+                code.push(Instruction::UnpatchedJump);
                 true_end += 1;
                 compile(arena, f, code, tail, rv)?;
                 let jump_offset = code.code_size() - true_end;
@@ -124,21 +125,21 @@ pub fn compile(
             }
             code.replace(cond_jump, Instruction::JumpFalse(true_end - cond_jump - 1));
         }
-        SyntaxElement::Begin(b) => {
+        Expr::Begin(b) => {
             compile_sequence(arena, &b.expressions, code, tail, rv)?;
         }
-        SyntaxElement::Set(s) => {
+        Expr::Set(s) => {
             compile(arena, &s.value, code, false, rv)?;
             code.push(make_set_instruction(s.altitude, s.depth, s.index));
         }
-        SyntaxElement::Reference(r) => {
+        Expr::Reference(r) => {
             code.push(make_get_instruction(r.altitude, r.depth, r.index));
         }
-        SyntaxElement::Lambda(l) => {
+        Expr::Lambda(l) => {
             code.code_blocks.push(compile_lambda(arena, l, rv)?);
             code.push(Instruction::CreateClosure(code.code_blocks.len() - 1));
         }
-        SyntaxElement::Application(a) => compile_application(arena, a, code, tail, rv)?,
+        Expr::Application(a) => compile_application(arena, a, code, tail, rv)?,
     };
     Ok(())
 }
@@ -150,19 +151,19 @@ fn compile_application(
     tail: bool,
     rv: PoolPtr,
 ) -> Result<(), String> {
-    if let SyntaxElement::Lambda(l) = &a.function {
-        // This is an immediately-applied lambda, aka a let. We can directly check arity, as
+    if let Expr::Lambda(l) = &a.function {
+        // This is an immediately-applied lambda, aka a let. We can directly check the argument count, as
         // well as avoid the need to create a new CodeBlock for the body.
-        if !l.dotted && l.arity != a.args.len() {
+        if !l.has_rest_parameter && l.required_arg_count != a.args.len() {
             return Err(format!(
                 "wrong number of arguments to lambda: expected {}, got {}",
-                l.arity,
+                l.required_arg_count,
                 a.args.len()
             ));
-        } else if l.dotted && l.arity > a.args.len() {
+        } else if l.has_rest_parameter && l.required_arg_count > a.args.len() {
             return Err(format!(
                 "wrong number of arguments to lambda: expected at least {}, got {}",
-                l.arity,
+                l.required_arg_count,
                 a.args.len()
             ));
         }
@@ -176,8 +177,8 @@ fn compile_application(
         if !tail {
             code.push(Instruction::PreserveEnv);
         }
-        if l.dotted {
-            code.push(Instruction::PackFrame(l.arity));
+        if l.has_rest_parameter {
+            code.push(Instruction::PackFrame(l.required_arg_count));
         }
         if !l.defines.is_empty() {
             // TODO can I avoid extending the frame, since I already know how many defines there are?
@@ -215,7 +216,7 @@ fn compile_application(
 
 fn compile_sequence(
     arena: &Arena,
-    expressions: &[SyntaxElement],
+    expressions: &[Expr],
     code: &mut CodeBlock,
     tail: bool,
     rv: PoolPtr,
@@ -234,16 +235,21 @@ fn compile_sequence(
 }
 
 fn compile_lambda(arena: &Arena, l: &Lambda, rv: PoolPtr) -> Result<PoolPtr, String> {
-    let mut code = CodeBlock::new(l.name.clone(), l.arity, l.dotted, l.env.clone());
+    let mut code = CodeBlock::new(
+        l.name.clone(),
+        l.required_arg_count,
+        l.has_rest_parameter,
+        l.env.clone(),
+    );
     // See `compile_toplevel` for an explanation of rooted_vec
     let rooted_vec = arena.insert_rooted(Value::Vector(RefCell::new(vec![])));
 
     code.push(Instruction::CheckArity {
-        arity: l.arity,
-        dotted: l.dotted,
+        required_arg_count: l.required_arg_count,
+        has_rest_parameter: l.has_rest_parameter,
     });
-    if l.dotted {
-        code.push(Instruction::PackFrame(l.arity));
+    if l.has_rest_parameter {
+        code.push(Instruction::PackFrame(l.required_arg_count));
     }
     if !l.defines.is_empty() {
         code.push(Instruction::ExtendFrame(l.defines.len()));
@@ -269,16 +275,16 @@ fn compile_lambda(arena: &Arena, l: &Lambda, rv: PoolPtr) -> Result<PoolPtr, Str
 // TODO fix this
 fn make_get_instruction(altitude: usize, depth: usize, index: usize) -> Instruction {
     match (altitude, false) {
-        (0, true) => Instruction::GlobalArgumentGet { index },
-        (0, false) => Instruction::CheckedGlobalArgumentGet { index },
-        (_, true) => Instruction::LocalArgumentGet { depth, index },
-        (_, false) => Instruction::CheckedLocalArgumentGet { depth, index },
+        (0, true) => Instruction::LoadGlobal { index },
+        (0, false) => Instruction::LoadGlobalChecked { index },
+        (_, true) => Instruction::LoadLexical { depth, index },
+        (_, false) => Instruction::LoadLexicalChecked { depth, index },
     }
 }
 
 fn make_set_instruction(altitude: usize, depth: usize, index: usize) -> Instruction {
     match altitude {
-        0 => Instruction::GlobalArgumentSet { index },
-        _ => Instruction::DeepArgumentSet { depth, index },
+        0 => Instruction::StoreGlobal { index },
+        _ => Instruction::StoreLexical { depth, index },
     }
 }

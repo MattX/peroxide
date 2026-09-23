@@ -315,9 +315,9 @@ impl PoolPtr {
     }
 }
 
-pub struct PtrVec(Vec<PoolPtr>);
+pub struct MarkStack(Vec<PoolPtr>);
 
-impl PtrVec {
+impl MarkStack {
     pub fn push(&mut self, v: PoolPtr) {
         #[cfg(debug_assertions)]
         {
@@ -331,8 +331,8 @@ impl PtrVec {
     }
 }
 
-pub trait Inventory {
-    fn inventory(&self, v: &mut PtrVec);
+pub trait Trace {
+    fn trace(&self, v: &mut MarkStack);
 }
 
 #[derive(Debug)]
@@ -435,11 +435,11 @@ impl Heap {
 
     fn gc(&mut self) {
         let stack: Vec<_> = self.roots.iter().filter_map(|s| *s).collect();
-        let mut stack = PtrVec(stack);
+        let mut stack = MarkStack(stack);
 
         for &v in self.vms.iter() {
             unsafe {
-                (*v).inventory(&mut stack);
+                (*v).trace(&mut stack);
             }
         }
 
@@ -448,7 +448,7 @@ impl Heap {
             if !pool.marked[usize::from(root.idx)] {
                 // println!("Inventorying {}", *root);
                 pool.marked.set(usize::from(root.idx), true);
-                (*root).inventory(&mut stack);
+                (*root).trace(&mut stack);
             }
         }
         for pool in self.pools.iter_mut() {

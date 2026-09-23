@@ -31,14 +31,13 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use arena::Arena;
-use ast::SyntaxElement;
-use environment::{ActivationFrame, ActivationFrameInfo, Environment, RcEnv};
+use environment::{ActivationFrame, BindingEnvironment, FrameLayout, RcEnv};
 use heap::{GcMode, RootPtr};
 use read::read_many;
+use syntax::Expr;
 use value::Value;
 
 pub mod arena;
-pub mod ast;
 pub mod compile;
 pub mod environment;
 pub mod heap;
@@ -46,6 +45,7 @@ pub mod lex;
 pub mod primitives;
 pub mod read;
 pub mod repl;
+pub mod syntax;
 pub mod util;
 pub mod value;
 pub mod vm;
@@ -85,16 +85,16 @@ impl Drop for Interpreter {
 impl Interpreter {
     pub fn new(gc_mode: GcMode) -> Self {
         let arena = Arena::with_gc_mode(gc_mode);
-        let global_environment = Rc::new(RefCell::new(Environment::new(None)));
+        let global_environment = Rc::new(RefCell::new(BindingEnvironment::new(None)));
         let global_frame =
             arena.insert_rooted(Value::ActivationFrame(RefCell::new(ActivationFrame {
                 parent: None,
                 values: vec![arena.f, arena.f, arena.f],
             })));
-        let afi = Rc::new(RefCell::new(ActivationFrameInfo {
+        let afi = Rc::new(RefCell::new(FrameLayout {
             parent: None,
             altitude: 0,
-            entries: 0,
+            slot_count: 0,
         }));
         // If you add any magic values here, make sure to also add them to the actual toplevel
         // frame above too.
@@ -137,19 +137,19 @@ impl Interpreter {
         //println!("Values: {:?}", values);
         for v in values.into_iter() {
             // println!("eval> {}", pretty_print(arena, v.pp()));
-            self.parse_compile_run(v)?;
+            self.eval_datum(v)?;
         }
         self.global_environment.borrow_mut().remove_special();
         Ok(())
     }
 
     /// High-level interface to parse, compile, and run a value that's been read.
-    pub fn parse_compile_run(&self, read: RootPtr) -> Result<RootPtr, String> {
+    pub fn eval_datum(&self, read: RootPtr) -> Result<RootPtr, String> {
         let cloned_env = self.global_environment.clone();
-        let global_af_info = Rc::new(RefCell::new(ActivationFrameInfo {
+        let global_af_info = Rc::new(RefCell::new(FrameLayout {
             parent: None,
             altitude: 0,
-            entries: self
+            slot_count: self
                 .global_frame
                 .pp()
                 .get_activation_frame()
@@ -157,18 +157,19 @@ impl Interpreter {
                 .values
                 .len(),
         }));
-        let syntax_tree = ast::parse(&self.arena, self, &cloned_env, &global_af_info, read.pp())
-            .map_err(|e| format!("syntax error: {}", e))?;
+        let syntax_tree =
+            syntax::parse_expr(&self.arena, self, &cloned_env, &global_af_info, read.pp())
+                .map_err(|e| format!("syntax error: {}", e))?;
         self.global_frame
             .pp()
             .get_activation_frame()
             .borrow_mut()
-            .ensure_index(&self.arena, global_af_info.borrow().entries);
+            .ensure_index(&self.arena, global_af_info.borrow().slot_count);
         // println!(" => {:?}", syntax_tree);
-        self.compile_run(&syntax_tree)
+        self.eval_expr(&syntax_tree)
     }
 
-    pub fn compile_run(&self, syntax_tree: &SyntaxElement) -> Result<RootPtr, String> {
+    pub fn eval_expr(&self, syntax_tree: &Expr) -> Result<RootPtr, String> {
         let code =
             compile::compile_toplevel(&self.arena, syntax_tree, self.global_environment.clone())?;
         let code = self.arena.root(code);

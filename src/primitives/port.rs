@@ -209,8 +209,8 @@ impl PartialEq for Port {
     }
 }
 
-impl heap::Inventory for Port {
-    fn inventory(&self, _v: &mut heap::PtrVec) {}
+impl heap::Trace for Port {
+    fn trace(&self, _v: &mut heap::MarkStack) {}
 }
 
 fn is_port(arg: PoolPtr) -> bool {

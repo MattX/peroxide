@@ -26,7 +26,7 @@ fn execute(vm_state: &Interpreter, code: &str) -> Result<Value, String> {
 fn execute_rooted(vm_state: &Interpreter, code: &str) -> Result<RootPtr, String> {
     let mut results: Vec<_> = read_many(&vm_state.arena, code)?
         .into_iter()
-        .map(|read| vm_state.parse_compile_run(read))
+        .map(|read| vm_state.eval_datum(read))
         .collect::<Result<Vec<_>, _>>()?;
     results.pop().ok_or("no expressions".into())
 }

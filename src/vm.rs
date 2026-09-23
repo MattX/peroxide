@@ -21,7 +21,7 @@ use std::sync::atomic::Ordering::Relaxed;
 
 use arena::Arena;
 use environment::ActivationFrame;
-use heap::{Inventory, PoolPtr, PtrVec, RootPtr};
+use heap::{MarkStack, PoolPtr, RootPtr, Trace};
 use num_bigint::BigInt;
 use primitives::PrimitiveImplementation;
 use value::{list_from_vec, Value};
@@ -44,31 +44,34 @@ pub enum Instruction {
 
     /// Sets the value in the global frame at the given index to the value in
     /// the VM's value register.
-    GlobalArgumentSet { index: usize },
+    StoreGlobal { index: usize },
 
     /// Loads the value in the global frame at the given index into the VM's
     /// value register.
-    GlobalArgumentGet { index: usize },
+    LoadGlobal { index: usize },
 
-    /// Same as GlobalArgumentGet, but validates that the value is not undefined.
-    CheckedGlobalArgumentGet { index: usize },
+    /// Same as LoadGlobal, but validates that the value is not undefined.
+    LoadGlobalChecked { index: usize },
 
     /// Sets the value at the given index in the frame at the given depth
     /// relative to the VM's env register to the value in the VM's value
     /// register.
-    DeepArgumentSet { depth: usize, index: usize },
+    StoreLexical { depth: usize, index: usize },
 
     /// Loads the value at the given index in the frame at the given depth
     /// relative to the VM's env register into the VM's value register
-    LocalArgumentGet { depth: usize, index: usize },
+    LoadLexical { depth: usize, index: usize },
 
-    /// Same as LocalArgumentGet, but validates that the value is not undefined.
-    CheckedLocalArgumentGet { depth: usize, index: usize },
+    /// Same as LoadLexical, but validates that the value is not undefined.
+    LoadLexicalChecked { depth: usize, index: usize },
 
     /// Checks that the activation frame in the VM's env register has the correct
-    /// length (or at least the correct length if dotted)
+    /// length (or at least the correct length if it has a rest parameter)
     // TODO we might be able to just get the arguments from the local code block.
-    CheckArity { arity: usize, dotted: bool },
+    CheckArity {
+        required_arg_count: usize,
+        has_rest_parameter: bool,
+    },
 
     /// Takes the frame currently in the VM's value register, and sets its
     /// parent to be the frame in the VM's env register. Then, set the VM's
@@ -87,7 +90,7 @@ pub enum Instruction {
     CreateClosure(usize),
 
     /// Loads the activation frame in the VM's value register and collect any elements
-    /// with indices greater than arity into a list, that is then placed at the end
+    /// with indices greater than required_arg_count into a list, that is then placed at the end
     /// of the activation frame.
     PackFrame(usize),
 
@@ -117,7 +120,7 @@ pub enum Instruction {
     CreateFrame(usize),
 
     /// Placeholder opcode used during compilation.
-    NoOp,
+    UnpatchedJump,
 
     /// Signals that the toplevel code is done executing. The VM driver loop
     /// will return when this happen.
@@ -162,8 +165,8 @@ impl Vm {
     }
 }
 
-impl Inventory for Vm {
-    fn inventory(&self, v: &mut PtrVec) {
+impl Trace for Vm {
+    fn trace(&self, v: &mut MarkStack) {
         v.push(self.value);
         v.push(self.global_env);
         v.push(self.env);
@@ -223,7 +226,7 @@ fn run_one_instruction(int: &Interpreter, vm: &mut Vm) -> Result<bool, Error> {
             }
         }
         Instruction::Jump(offset) => vm.pc += offset,
-        Instruction::GlobalArgumentSet { index } => {
+        Instruction::StoreGlobal { index } => {
             vm.global_env
                 .long_lived()
                 .get_activation_frame()
@@ -231,7 +234,7 @@ fn run_one_instruction(int: &Interpreter, vm: &mut Vm) -> Result<bool, Error> {
                 .set(arena, 0, index, vm.value);
             vm.set_value(arena.unspecific);
         }
-        Instruction::GlobalArgumentGet { index } => {
+        Instruction::LoadGlobal { index } => {
             vm.set_value(
                 vm.global_env
                     .long_lived()
@@ -240,7 +243,7 @@ fn run_one_instruction(int: &Interpreter, vm: &mut Vm) -> Result<bool, Error> {
                     .get(arena, 0, index),
             );
         }
-        Instruction::CheckedGlobalArgumentGet { index } => {
+        Instruction::LoadGlobalChecked { index } => {
             vm.set_value(
                 vm.global_env
                     .long_lived()
@@ -258,7 +261,7 @@ fn run_one_instruction(int: &Interpreter, vm: &mut Vm) -> Result<bool, Error> {
                 ));
             }
         }
-        Instruction::DeepArgumentSet { depth, index } => {
+        Instruction::StoreLexical { depth, index } => {
             vm.env
                 .long_lived()
                 .get_activation_frame()
@@ -266,7 +269,7 @@ fn run_one_instruction(int: &Interpreter, vm: &mut Vm) -> Result<bool, Error> {
                 .set(arena, depth, index, vm.value);
             vm.set_value(arena.unspecific);
         }
-        Instruction::LocalArgumentGet { depth, index } => {
+        Instruction::LoadLexical { depth, index } => {
             vm.set_value(
                 vm.env
                     .long_lived()
@@ -275,7 +278,7 @@ fn run_one_instruction(int: &Interpreter, vm: &mut Vm) -> Result<bool, Error> {
                     .get(arena, depth, index),
             );
         }
-        Instruction::CheckedLocalArgumentGet { depth, index } => {
+        Instruction::LoadLexicalChecked { depth, index } => {
             let frame = vm.env.long_lived().get_activation_frame().borrow();
             vm.set_value(frame.get(arena, depth, index));
             if vm.value == arena.undefined {
@@ -289,7 +292,10 @@ fn run_one_instruction(int: &Interpreter, vm: &mut Vm) -> Result<bool, Error> {
                 ));
             }
         }
-        Instruction::CheckArity { arity, dotted } => {
+        Instruction::CheckArity {
+            required_arg_count,
+            has_rest_parameter,
+        } => {
             let actual_arity = vm
                 .value
                 .long_lived()
@@ -297,18 +303,21 @@ fn run_one_instruction(int: &Interpreter, vm: &mut Vm) -> Result<bool, Error> {
                 .borrow()
                 .values
                 .len();
-            if dotted && actual_arity < arity {
+            if has_rest_parameter && actual_arity < required_arg_count {
                 return Err(raise_string(
                     arena,
                     format!(
                         "expected at least {} arguments, got {}",
-                        arity, actual_arity
+                        required_arg_count, actual_arity
                     ),
                 ));
-            } else if !dotted && actual_arity != arity {
+            } else if !has_rest_parameter && actual_arity != required_arg_count {
                 return Err(raise_string(
                     arena,
-                    format!("expected {} arguments, got {}", arity, actual_arity),
+                    format!(
+                        "expected {} arguments, got {}",
+                        required_arg_count, actual_arity
+                    ),
                 ));
             }
         }
@@ -329,26 +338,29 @@ fn run_one_instruction(int: &Interpreter, vm: &mut Vm) -> Result<bool, Error> {
             vm.pc = pc;
         }
         Instruction::CreateClosure(idx) => {
-            vm.set_value(arena.insert(Value::Lambda {
+            vm.set_value(arena.insert(Value::Closure {
                 code: code.code_blocks[idx],
                 frame: vm.env,
             }));
         }
-        Instruction::PackFrame(arity) => {
+        Instruction::PackFrame(required_arg_count) => {
             let frame = vm.value.long_lived().get_activation_frame();
             let values = frame.borrow_mut().values.clone();
-            if values.len() < arity {
+            if values.len() < required_arg_count {
                 // This is a panic because we should already have checked in a prior CheckArity
                 // call.
                 panic!(
                     "too few arguments for varargs method, expecting {}, got {}",
-                    arity,
+                    required_arg_count,
                     values.len()
                 );
             }
-            let listified = list_from_vec(arena, &values[arity..values.len()]);
-            frame.borrow_mut().values.resize(arity + 1, arena.undefined);
-            frame.borrow_mut().values[arity] = listified;
+            let listified = list_from_vec(arena, &values[required_arg_count..values.len()]);
+            frame
+                .borrow_mut()
+                .values
+                .resize(required_arg_count + 1, arena.undefined);
+            frame.borrow_mut().values[required_arg_count] = listified;
         }
         Instruction::ExtendFrame(by) => {
             let mut frame = vm.value.long_lived().get_activation_frame().borrow_mut();
@@ -378,7 +390,7 @@ fn run_one_instruction(int: &Interpreter, vm: &mut Vm) -> Result<bool, Error> {
                 .pop()
                 .expect("Popping function with no values on stack.");
             match &*fun_r {
-                Value::Lambda { .. } | Value::Primitive(_) | Value::Continuation(_) => {
+                Value::Closure { .. } | Value::Primitive(_) | Value::Continuation(_) => {
                     vm.fun = fun_r
                 }
                 _ => {
@@ -410,7 +422,7 @@ fn run_one_instruction(int: &Interpreter, vm: &mut Vm) -> Result<bool, Error> {
             vm.set_value(arena.insert(Value::ActivationFrame(RefCell::new(frame))));
             vm.stack.truncate(stack_len - size);
         }
-        Instruction::NoOp => panic!("NoOp encountered."),
+        Instruction::UnpatchedJump => panic!("UnpatchedJump encountered."),
         Instruction::Finish => return Ok(true),
     }
     match instr {
@@ -423,7 +435,7 @@ fn run_one_instruction(int: &Interpreter, vm: &mut Vm) -> Result<bool, Error> {
 fn invoke(int: &Interpreter, vm: &mut Vm, tail: bool) -> Result<(), Error> {
     let arena = &int.arena;
     match vm.fun.long_lived() {
-        Value::Lambda { code, frame } => {
+        Value::Closure { code, frame } => {
             if !tail {
                 if vm.return_stack.len() > MAX_RECURSION_DEPTH {
                     return Err(Error::Abort(arena.insert_rooted(Value::String(
@@ -564,7 +576,7 @@ fn eval(int: &Interpreter, vm: &mut Vm) -> Result<(), Error> {
         .clone();
 
     let res = int
-        .parse_compile_run(arena.root(expr))
+        .eval_datum(arena.root(expr))
         .map_err(|e| raise_string(arena, format!("eval: {}", e)))?;
     vm.set_value(res.pp());
     Ok(())
@@ -596,7 +608,7 @@ fn load(int: &Interpreter, vm: &mut Vm) -> Result<(), Error> {
     let read = read_many(arena, &data).map_err(|e| raise_string(arena, format!("load: {}", e)))?;
 
     for r in read {
-        int.parse_compile_run(r)
+        int.eval_datum(r)
             .map_err(|e| raise_string(arena, format!("load: {}", e)))?;
     }
 
@@ -647,7 +659,7 @@ fn handle_error(int: &Interpreter, vm: &mut Vm, e: Error) -> Result<RootPtr, Roo
             let handler = vm.global_env.get_activation_frame().borrow().values[0];
             match &*handler {
                 Value::Boolean(false) => Err(v),
-                Value::Lambda { .. } => {
+                Value::Closure { .. } => {
                     let frame = ActivationFrame {
                         parent: None,
                         values: vec![v.pp()],
@@ -671,8 +683,8 @@ pub struct Continuation {
     return_stack: Vec<ReturnPoint>,
 }
 
-impl heap::Inventory for Continuation {
-    fn inventory(&self, v: &mut heap::PtrVec) {
+impl heap::Trace for Continuation {
+    fn trace(&self, v: &mut heap::MarkStack) {
         for obj in self.stack.iter() {
             v.push(*obj);
         }

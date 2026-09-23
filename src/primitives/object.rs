@@ -38,7 +38,7 @@ pub fn equal_p(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
 pub fn procedure_p(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
     check_len(args, Some(1), Some(1))?;
     Ok(match &*args[0] {
-        Value::Lambda { .. } => arena.t,
+        Value::Closure { .. } => arena.t,
         Value::Primitive(_) => arena.t,
         Value::Continuation(_) => arena.t,
         _ => arena.f,

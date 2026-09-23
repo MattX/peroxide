@@ -13,7 +13,7 @@
 // limitations under the License.
 
 //! Environments are split into two parts for performance reasons:
-//!  * The `Environment` struct holds a mapping of names to (depth, index) coordinates. It's used
+//!  * The `BindingEnvironment` struct holds a mapping of names to (depth, index) coordinates. It's used
 //!    at compilation time.
 //!  * The `ActivationFrame` struct holds a mapping of (depth, index) coordinates to locations
 //!    in the Arena. It's used at runtime.
@@ -31,26 +31,26 @@ use std::rc::Rc;
 use arena::Arena;
 use heap::{PoolPtr, RootPtr};
 
-pub struct Environment {
-    parent: Option<Rc<RefCell<Environment>>>,
+pub struct BindingEnvironment {
+    parent: Option<Rc<RefCell<BindingEnvironment>>>,
 
     // The value can be a none to hide a value defined in a parent environment.
-    values: HashMap<String, Option<EnvironmentValue>>,
+    bindings: HashMap<String, Option<Binding>>,
 
     /// Map of (altitude, index) to variable name.
     variable_names: HashMap<(usize, usize), String>,
 }
 
-impl PartialEq for Environment {
+impl PartialEq for BindingEnvironment {
     fn eq(&self, _other: &Self) -> bool {
         panic!("Comparing environments")
     }
 }
 
-impl Debug for Environment {
+impl Debug for BindingEnvironment {
     fn fmt(&self, f: &mut Formatter) -> Result<(), Error> {
         if let Some(ref p) = self.parent {
-            write!(f, "{:?} ← {:?}", p.borrow(), self.values.keys())
+            write!(f, "{:?} ← {:?}", p.borrow(), self.bindings.keys())
         } else {
             write!(f, "<toplevel>")
         }
@@ -58,13 +58,13 @@ impl Debug for Environment {
 }
 
 #[derive(Debug, Clone)]
-pub enum EnvironmentValue {
+pub enum Binding {
     Macro(Macro),
-    Variable(Variable),
+    Variable(VariableBinding),
 }
 
 #[derive(Debug, Clone)]
-pub struct Variable {
+pub struct VariableBinding {
     pub altitude: usize,
     pub index: usize,
     pub initialized: bool,
@@ -83,11 +83,11 @@ impl std::fmt::Debug for Macro {
     }
 }
 
-impl Environment {
-    pub fn new(parent: Option<Rc<RefCell<Environment>>>) -> Self {
-        Environment {
+impl BindingEnvironment {
+    pub fn new(parent: Option<Rc<RefCell<BindingEnvironment>>>) -> Self {
+        BindingEnvironment {
             parent,
-            values: HashMap::new(),
+            bindings: HashMap::new(),
             variable_names: HashMap::new(),
         }
     }
@@ -95,18 +95,18 @@ impl Environment {
     /// Define a new variable. The variable will be added to the topmost environment frame, and
     /// may shadow a variable from a lower frame.
     ///
-    /// The passed ActivationFrameInfo will be updated.
+    /// The passed FrameLayout will be updated.
     ///
     /// It is not an error to define a name that already exists in the topmost environment frame.
     /// In this case, a new activation frame location will be allocated to the variable.
-    pub fn define(&mut self, name: &str, af_info: &RcAfi, initialized: bool) -> usize {
-        let index = af_info.borrow().entries;
-        af_info.borrow_mut().entries += 1;
+    pub fn define(&mut self, name: &str, af_info: &SharedFrameLayout, initialized: bool) -> usize {
+        let index = af_info.borrow().slot_count;
+        af_info.borrow_mut().slot_count += 1;
         self.define_explicit(name, af_info.borrow().altitude, index, initialized)
     }
 
     /// Define a value on the global environment (bottommost frame).
-    pub fn define_toplevel(&mut self, name: &str, af_info: &RcAfi) -> usize {
+    pub fn define_toplevel(&mut self, name: &str, af_info: &SharedFrameLayout) -> usize {
         if let Some(ref e) = self.parent {
             e.borrow_mut().define_toplevel(name, af_info)
         } else {
@@ -118,9 +118,14 @@ impl Environment {
     /// Define a variable if it is not already present. Used for top-level defines.
     ///
     /// Returns the index of the variable in either case.
-    pub fn define_if_absent(&mut self, name: &str, af_info: &RcAfi, initialized: bool) -> usize {
+    pub fn define_if_absent(
+        &mut self,
+        name: &str,
+        af_info: &SharedFrameLayout,
+        initialized: bool,
+    ) -> usize {
         match self.get(name) {
-            Some(EnvironmentValue::Variable(v)) => v.index,
+            Some(Binding::Variable(v)) => v.index,
             _ => self.define(name, af_info, initialized),
         }
     }
@@ -135,9 +140,9 @@ impl Environment {
     ) -> usize {
         self.variable_names
             .insert((altitude, index), name.to_string());
-        self.values.insert(
+        self.bindings.insert(
             name.to_string(),
-            Some(EnvironmentValue::Variable(Variable {
+            Some(Binding::Variable(VariableBinding {
                 altitude,
                 index,
                 initialized,
@@ -153,18 +158,18 @@ impl Environment {
     ///
     /// TODO: definition environment should be a weak ref to avoid cycles?
     pub fn define_macro(&mut self, name: &str, lambda: RootPtr, definition_environment: RcEnv) {
-        self.values.insert(
+        self.bindings.insert(
             name.to_string(),
-            Some(EnvironmentValue::Macro(Macro {
+            Some(Binding::Macro(Macro {
                 lambda,
                 definition_environment,
             })),
         );
     }
 
-    pub fn get(&self, name: &str) -> Option<EnvironmentValue> {
-        if self.values.contains_key(name) {
-            self.values.get(name).and_then(Clone::clone)
+    pub fn get(&self, name: &str) -> Option<Binding> {
+        if self.bindings.contains_key(name) {
+            self.bindings.get(name).and_then(Clone::clone)
         } else if let Some(ref e) = self.parent {
             e.borrow().get(name)
         } else {
@@ -187,8 +192,8 @@ impl Environment {
     }
 
     pub fn mark_initialized(&mut self, name: &str) {
-        match self.values.get_mut(name) {
-            Some(Some(EnvironmentValue::Variable(v))) => v.initialized = true,
+        match self.bindings.get_mut(name) {
+            Some(Some(Binding::Variable(v))) => v.initialized = true,
             Some(_) => panic!("Tried to mark non-variable as initialized"),
             None => match self.parent {
                 Some(ref e) => e.borrow_mut().mark_initialized(name),
@@ -204,21 +209,25 @@ impl Environment {
     /// once the standard library has been loaded so normal code doesn't see the underlying
     /// primitives.
     pub fn remove_special(&mut self) {
-        self.values.retain(|k, _v| !k.starts_with('%'));
+        self.bindings.retain(|k, _v| !k.starts_with('%'));
     }
 }
 
-pub type RcEnv = Rc<RefCell<Environment>>;
+pub type RcEnv = Rc<RefCell<BindingEnvironment>>;
 
-pub fn filter(closed_env: &RcEnv, free_env: &RcEnv, free_vars: &[String]) -> Result<RcEnv, String> {
+pub fn combine_syntactic_environments(
+    closed_env: &RcEnv,
+    free_env: &RcEnv,
+    free_vars: &[String],
+) -> Result<RcEnv, String> {
     // TODO: there are some conditions under which syntactic closures may point to nonexistent
     //       locations, because they have been popped off. We should take care of that somehow.
 
-    let mut filtered = Environment::new(Some(closed_env.clone()));
+    let mut filtered = BindingEnvironment::new(Some(closed_env.clone()));
     for free_var in free_vars.iter() {
         let var = free_env.borrow().get(free_var);
-        filtered.values.insert(free_var.clone(), var.clone());
-        if let Some(EnvironmentValue::Variable(v)) = var {
+        filtered.bindings.insert(free_var.clone(), var.clone());
+        if let Some(Binding::Variable(v)) = var {
             filtered
                 .variable_names
                 .insert((v.altitude, v.index), free_var.clone());
@@ -284,42 +293,42 @@ impl ActivationFrame {
 
 /// Compile-time information about an activation frame.
 #[derive(Debug)]
-pub struct ActivationFrameInfo {
-    pub parent: Option<Rc<RefCell<ActivationFrameInfo>>>,
+pub struct FrameLayout {
+    pub parent: Option<Rc<RefCell<FrameLayout>>>,
     pub altitude: usize,
-    pub entries: usize,
+    pub slot_count: usize,
 }
 
-pub type RcAfi = Rc<RefCell<ActivationFrameInfo>>;
+pub type SharedFrameLayout = Rc<RefCell<FrameLayout>>;
 
-impl ActivationFrameInfo {
+impl FrameLayout {
     pub fn add_entry(&mut self) -> usize {
-        let entry_index = self.entries;
-        self.entries += 1;
+        let entry_index = self.slot_count;
+        self.slot_count += 1;
         entry_index
     }
 }
 
-impl Default for ActivationFrameInfo {
+impl Default for FrameLayout {
     fn default() -> Self {
-        ActivationFrameInfo {
+        FrameLayout {
             parent: None,
             altitude: 0,
-            entries: 0,
+            slot_count: 0,
         }
     }
 }
 
-pub fn extend_af_info(af_info: &RcAfi) -> RcAfi {
-    let new_af_info = ActivationFrameInfo {
+pub fn extend_af_info(af_info: &SharedFrameLayout) -> SharedFrameLayout {
+    let new_af_info = FrameLayout {
         parent: Some(af_info.clone()),
         altitude: af_info.borrow().altitude + 1,
-        entries: 0,
+        slot_count: 0,
     };
     Rc::new(RefCell::new(new_af_info))
 }
 
-pub fn get_toplevel_afi(af_info: &RcAfi) -> RcAfi {
+pub fn get_toplevel_afi(af_info: &SharedFrameLayout) -> SharedFrameLayout {
     let borrowed_afi = af_info.borrow();
     if let Some(ref p) = borrowed_afi.parent.clone() {
         get_toplevel_afi(p)

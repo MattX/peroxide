@@ -49,7 +49,7 @@ pub enum Value {
     Pair(Cell<PoolPtr>, Cell<PoolPtr>),
     ByteVector(RefCell<Vec<u8>>),
     Vector(RefCell<Vec<PoolPtr>>),
-    Lambda { code: PoolPtr, frame: PoolPtr },
+    Closure { code: PoolPtr, frame: PoolPtr },
     Port(Box<Port>),
     Primitive(&'static Primitive),
     ActivationFrame(RefCell<ActivationFrame>),
@@ -103,8 +103,8 @@ impl fmt::Display for Value {
     }
 }
 
-impl heap::Inventory for Value {
-    fn inventory(&self, v: &mut heap::PtrVec) {
+impl heap::Trace for Value {
+    fn trace(&self, v: &mut heap::MarkStack) {
         match self {
             Value::Pair(car, cdr) => {
                 v.push(car.get());
@@ -115,7 +115,7 @@ impl heap::Inventory for Value {
                     v.push(*val);
                 }
             }
-            Value::Lambda { code, frame } => {
+            Value::Closure { code, frame } => {
                 v.push(*code);
                 v.push(*frame);
             }
@@ -132,9 +132,9 @@ impl heap::Inventory for Value {
                 v.push(sc.expr);
                 v.push(*sc.closed_env.borrow());
             }
-            Value::Port(p) => p.inventory(v),
-            Value::Continuation(c) => c.inventory(v),
-            Value::CodeBlock(c) => c.inventory(v),
+            Value::Port(p) => p.trace(v),
+            Value::Continuation(c) => c.trace(v),
+            Value::CodeBlock(c) => c.trace(v),
             _ => (),
         }
     }
@@ -156,7 +156,7 @@ impl Value {
                 expr.pretty_print()
             ),
             Value::Continuation(_) => "#<continuation>".to_string(),
-            Value::Lambda { code, .. } => match &code.get_code_block().name {
+            Value::Closure { code, .. } => match &code.get_code_block().name {
                 Some(n) => format!("#<procedure {}>", n),
                 None => "#<anonymous procedure>".to_string(),
             },
@@ -346,7 +346,7 @@ pub fn eqv(left: PoolPtr, right: PoolPtr) -> bool {
         (Value::Pair(_, _), Value::Pair(_, _)) => left == right,
         (Value::Vector(_), Value::Vector(_)) => left == right,
         (Value::String(_), Value::String(_)) => left == right,
-        (Value::Lambda { .. }, Value::Lambda { .. }) => left == right,
+        (Value::Closure { .. }, Value::Closure { .. }) => left == right,
         _ => false,
     }
 }

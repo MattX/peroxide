@@ -39,7 +39,8 @@ use std::rc::Rc;
 
 use arena::Arena;
 use environment::{
-    self, get_toplevel_afi, ActivationFrame, Environment, EnvironmentValue, Macro, RcAfi, RcEnv,
+    self, get_toplevel_afi, ActivationFrame, Binding, BindingEnvironment, Macro, RcEnv,
+    SharedFrameLayout,
 };
 use heap::{PoolPtr, RootPtr};
 use primitives::SyntacticClosure;
@@ -50,7 +51,7 @@ use {compile, vm, Interpreter};
 const MAX_MACRO_EXPANSION: usize = 1000;
 
 #[derive(Debug)]
-pub enum SyntaxElement {
+pub enum Expr {
     Reference(Box<Reference>),
     Quote(Box<Quote>),
     If(Box<If>),
@@ -74,24 +75,24 @@ pub struct Quote {
 
 #[derive(Debug)]
 pub struct If {
-    pub cond: SyntaxElement,
-    pub t: SyntaxElement,
-    pub f: Option<SyntaxElement>,
+    pub cond: Expr,
+    pub t: Expr,
+    pub f: Option<Expr>,
 }
 
 #[derive(Debug)]
 pub struct Begin {
-    pub expressions: Vec<SyntaxElement>,
+    pub expressions: Vec<Expr>,
 }
 
 // The activation frame in a lambda has the formals, then all inner defines. In other words there
 // are (num formals) + (num defines) variables in the topmost frame.
 pub struct Lambda {
     pub env: RcEnv,
-    pub arity: usize,
-    pub dotted: bool,
-    pub defines: Vec<SyntaxElement>,
-    pub expressions: Vec<SyntaxElement>,
+    pub required_arg_count: usize,
+    pub has_rest_parameter: bool,
+    pub defines: Vec<Expr>,
+    pub expressions: Vec<Expr>,
     pub name: Option<String>,
 }
 
@@ -99,8 +100,8 @@ impl fmt::Debug for Lambda {
     fn fmt(&self, f: &mut fmt::Formatter) -> Result<(), fmt::Error> {
         write!(
             f,
-            "Lambda{{ name = {:?} arity = {}, dotted = {}, defines = {:?}, expressions = {:?} }}",
-            self.name, self.arity, self.dotted, self.defines, self.expressions
+            "Lambda{{ name = {:?} required_arg_count = {}, has_rest_parameter = {}, defines = {:?}, expressions = {:?} }}",
+            self.name, self.required_arg_count, self.has_rest_parameter, self.defines, self.expressions
         )
     }
 }
@@ -110,13 +111,13 @@ pub struct Set {
     pub altitude: usize,
     pub depth: usize,
     pub index: usize,
-    pub value: SyntaxElement,
+    pub value: Expr,
 }
 
 #[derive(Debug)]
 pub struct Application {
-    pub function: SyntaxElement,
-    pub args: Vec<SyntaxElement>,
+    pub function: Expr,
+    pub args: Vec<Expr>,
 }
 
 #[derive(Debug)]
@@ -134,27 +135,27 @@ struct Formals {
     pub rest: Option<DefineTarget>,
 }
 
-/// Parses an expression into an AST (aka `SyntaxElement`)
+/// Parses an expression into an AST (aka `Expr`)
 ///
 /// Annoyingly enough, we need a full `Interpreter` passed everywhere here, because macros
 /// need to be executed and can add new code.
 ///
-/// **parse() requires `value` to be rooted**, but it won't tell you that because it's sneaky.
+/// **parse_expr() requires `value` to be rooted**, but it won't tell you that because it's sneaky.
 /// `value` isn't a `RootPtr` just because it would be expensive to root and unroot values
 /// constantly during parsing. Since the top-level value representing the expression to parse is
 /// rooted, we can get away with not rooting stuff as we go down the expression.
-pub fn parse(
+pub fn parse_expr(
     arena: &Arena,
     vms: &Interpreter,
     env: &RcEnv,
-    af_info: &RcAfi,
+    af_info: &SharedFrameLayout,
     value: PoolPtr,
-) -> Result<SyntaxElement, String> {
+) -> Result<Expr, String> {
     // TODO remove the hold? It says just above that we don't need it...
     let _value_hold = arena.root(value);
     let (env, value) = resolve_syntactic_closure(arena, env, value)?;
     match &*value {
-        Value::Symbol(s) => Ok(SyntaxElement::Reference(Box::new(construct_reference(
+        Value::Symbol(s) => Ok(Expr::Reference(Box::new(construct_reference(
             &env, af_info, s,
         )?))),
         Value::EmptyList => Err("Cannot evaluate empty list".into()),
@@ -163,21 +164,25 @@ pub fn parse(
             let cdr = cdr.get();
             parse_pair(arena, vms, &env, af_info, car, cdr)
         }
-        _ => Ok(SyntaxElement::Quote(Box::new(Quote {
+        _ => Ok(Expr::Quote(Box::new(Quote {
             quoted: arena.root(value),
         }))),
     }
 }
 
-fn construct_reference(env: &RcEnv, afi: &RcAfi, name: &str) -> Result<Reference, String> {
+fn construct_reference(
+    env: &RcEnv,
+    afi: &SharedFrameLayout,
+    name: &str,
+) -> Result<Reference, String> {
     let mut env = env.borrow_mut();
     match env.get(name) {
-        Some(EnvironmentValue::Variable(v)) => Ok(Reference {
+        Some(Binding::Variable(v)) => Ok(Reference {
             altitude: v.altitude,
             depth: afi.borrow().altitude - v.altitude,
             index: v.index,
         }),
-        Some(EnvironmentValue::Macro(_)) => Err(format!(
+        Some(Binding::Macro(_)) => Err(format!(
             "illegal reference to {}, which is a macro, not a variable",
             name
         )),
@@ -201,10 +206,10 @@ fn parse_pair(
     arena: &Arena,
     vms: &Interpreter,
     env: &RcEnv,
-    af_info: &RcAfi,
+    af_info: &SharedFrameLayout,
     car: PoolPtr,
     cdr: PoolPtr,
-) -> Result<SyntaxElement, String> {
+) -> Result<Expr, String> {
     let rest = cdr.list_to_vec()?;
     let (car_env, resolved_car) = resolve_syntactic_closure(arena, env, car)?;
     match &*resolved_car {
@@ -223,7 +228,7 @@ fn parse_pair(
                 // TODO fix this to avoid reconstructing the pair
                 let expr = arena.insert(Value::Pair(Cell::new(car), Cell::new(cdr)));
                 let expanded = expand_macro_full(arena, vms, env, m, expr)?;
-                parse(arena, vms, env, af_info, expanded)
+                parse_expr(arena, vms, env, af_info, expanded)
             }
             _ => parse_application(arena, vms, env, af_info, car, &rest),
         },
@@ -231,21 +236,16 @@ fn parse_pair(
     }
 }
 
-fn parse_quote(
-    arena: &Arena,
-    env: &RcEnv,
-    rest: &[PoolPtr],
-    syntax: bool,
-) -> Result<SyntaxElement, String> {
+fn parse_quote(arena: &Arena, env: &RcEnv, rest: &[PoolPtr], syntax: bool) -> Result<Expr, String> {
     if rest.len() != 1 {
         Err(format!("quote expected 1 argument, got {}.", rest.len()))
     } else if syntax {
-        Ok(SyntaxElement::Quote(Box::new(Quote {
+        Ok(Expr::Quote(Box::new(Quote {
             quoted: arena.root(rest[0]),
         })))
     } else {
         let quoted = arena.root(strip_syntactic_closure(env, rest[0]));
-        Ok(SyntaxElement::Quote(Box::new(Quote { quoted })))
+        Ok(Expr::Quote(Box::new(Quote { quoted })))
     }
 }
 
@@ -253,42 +253,44 @@ fn parse_if(
     arena: &Arena,
     vms: &Interpreter,
     env: &RcEnv,
-    af_info: &RcAfi,
+    af_info: &SharedFrameLayout,
     rest: &[PoolPtr],
-) -> Result<SyntaxElement, String> {
+) -> Result<Expr, String> {
     check_len(rest, Some(2), Some(3))?;
-    let cond = parse(arena, vms, env, af_info, rest[0])?;
-    let t = parse(arena, vms, env, af_info, rest[1])?;
-    let f_s: Option<Result<_, _>> = rest.get(2).map(|e| parse(arena, vms, env, af_info, *e));
+    let cond = parse_expr(arena, vms, env, af_info, rest[0])?;
+    let t = parse_expr(arena, vms, env, af_info, rest[1])?;
+    let f_s: Option<Result<_, _>> = rest
+        .get(2)
+        .map(|e| parse_expr(arena, vms, env, af_info, *e));
 
     // This dark magic swaps the option and the result (then `?`s the result)
     // https://doc.rust-lang.org/rust-by-example/error/multiple_error_types/option_result.html
     let f: Option<_> = f_s.map_or(Ok(None), |r| r.map(Some))?;
-    Ok(SyntaxElement::If(Box::new(If { cond, t, f })))
+    Ok(Expr::If(Box::new(If { cond, t, f })))
 }
 
 fn parse_begin(
     arena: &Arena,
     vms: &Interpreter,
     env: &RcEnv,
-    af_info: &RcAfi,
+    af_info: &SharedFrameLayout,
     rest: &[PoolPtr],
-) -> Result<SyntaxElement, String> {
+) -> Result<Expr, String> {
     check_len(rest, Some(1), None)?;
     let expressions = rest
         .iter()
-        .map(|e| parse(arena, vms, env, af_info, *e))
+        .map(|e| parse_expr(arena, vms, env, af_info, *e))
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(SyntaxElement::Begin(Box::new(Begin { expressions })))
+    Ok(Expr::Begin(Box::new(Begin { expressions })))
 }
 
 fn parse_lambda(
     arena: &Arena,
     vms: &Interpreter,
     env: &RcEnv,
-    af_info: &RcAfi,
+    af_info: &SharedFrameLayout,
     rest: &[PoolPtr],
-) -> Result<SyntaxElement, String> {
+) -> Result<Expr, String> {
     check_len(rest, Some(2), None)?;
     parse_split_lambda(
         arena,
@@ -305,14 +307,14 @@ fn parse_split_lambda(
     arena: &Arena,
     vms: &Interpreter,
     outer_env: &RcEnv,
-    af_info: &RcAfi,
+    af_info: &SharedFrameLayout,
     formals: PoolPtr,
     body: &[PoolPtr],
     name: Option<String>,
-) -> Result<SyntaxElement, String> {
+) -> Result<Expr, String> {
     let formals = parse_formals(formals)?;
     let inner_afi = environment::extend_af_info(af_info);
-    let raw_env = Environment::new(Some(outer_env.clone()));
+    let raw_env = BindingEnvironment::new(Some(outer_env.clone()));
     let inner_env = Rc::new(RefCell::new(raw_env));
     let mut targets = Vec::new();
 
@@ -341,9 +343,8 @@ fn parse_split_lambda(
                 &inner_afi,
                 define_data.target.get_name(),
             )?;
-            if let Some(EnvironmentValue::Variable(v)) = get_in_env(&inner_env, &define_data.target)
-            {
-                Ok(SyntaxElement::Set(Box::new(Set {
+            if let Some(Binding::Variable(v)) = get_in_env(&inner_env, &define_data.target) {
+                Ok(Expr::Set(Box::new(Set {
                     altitude: v.altitude,
                     depth: inner_afi.borrow().altitude - v.altitude,
                     index: v.index,
@@ -358,21 +359,21 @@ fn parse_split_lambda(
                 );
             }
         })
-        .collect::<Result<Vec<SyntaxElement>, String>>()?;
+        .collect::<Result<Vec<Expr>, String>>()?;
 
     let expressions = rest
         .iter()
-        .map(|e| parse(arena, vms, &inner_env, &inner_afi, *e))
+        .map(|e| parse_expr(arena, vms, &inner_env, &inner_afi, *e))
         .collect::<Result<Vec<_>, _>>()?;
 
     pop_envs(arena, &targets);
     if expressions.is_empty() {
         return Err("Lambda cannot have empty body".into());
     }
-    Ok(SyntaxElement::Lambda(Box::new(Lambda {
+    Ok(Expr::Lambda(Box::new(Lambda {
         env: inner_env,
-        arity: formals.values.len(),
-        dotted: formals.rest.is_some(),
+        required_arg_count: formals.values.len(),
+        has_rest_parameter: formals.rest.is_some(),
         defines,
         expressions,
         name,
@@ -383,14 +384,14 @@ fn parse_set(
     arena: &Arena,
     vms: &Interpreter,
     env: &RcEnv,
-    af_info: &RcAfi,
+    af_info: &SharedFrameLayout,
     rest: &[PoolPtr],
-) -> Result<SyntaxElement, String> {
+) -> Result<Expr, String> {
     check_len(rest, Some(2), Some(2))?;
     if let Some(dt) = get_define_target(rest[0]) {
-        let value = parse(arena, vms, env, af_info, rest[1])?;
+        let value = parse_expr(arena, vms, env, af_info, rest[1])?;
         match get_in_env(env, &dt) {
-            Some(EnvironmentValue::Variable(v)) => Ok(SyntaxElement::Set(Box::new(Set {
+            Some(Binding::Variable(v)) => Ok(Expr::Set(Box::new(Set {
                 altitude: v.altitude,
                 depth: af_info.borrow().altitude - v.altitude,
                 index: v.index,
@@ -413,9 +414,9 @@ fn parse_define(
     arena: &Arena,
     vms: &Interpreter,
     env: &RcEnv,
-    af_info: &RcAfi,
+    af_info: &SharedFrameLayout,
     rest: &[PoolPtr],
-) -> Result<SyntaxElement, String> {
+) -> Result<Expr, String> {
     // TODO the actual check should not be on activation frame altitude, but on syntactic
     //      toplevelness. (eg `(define x (define y 1))` should not work).
     if af_info.borrow().altitude != 0 {
@@ -430,7 +431,7 @@ fn parse_define(
     let symbol = define_data.target.coerce_symbol();
     let index = env.borrow_mut().define_if_absent(&symbol, af_info, false);
     let value = define_data.value.parse(arena, vms, env, af_info, symbol)?;
-    Ok(SyntaxElement::Set(Box::new(Set {
+    Ok(Expr::Set(Box::new(Set {
         altitude: 0,
         depth: af_info.borrow().altitude,
         index,
@@ -486,11 +487,11 @@ impl DefineValue {
         arena: &Arena,
         vms: &Interpreter,
         env: &RcEnv,
-        af_info: &RcAfi,
+        af_info: &SharedFrameLayout,
         name: String,
-    ) -> Result<SyntaxElement, String> {
+    ) -> Result<Expr, String> {
         match self {
-            DefineValue::Value(v) => parse(arena, vms, env, af_info, *v),
+            DefineValue::Value(v) => parse_expr(arena, vms, env, af_info, *v),
             DefineValue::Lambda { formals, body } => {
                 parse_split_lambda(arena, vms, env, af_info, *formals, body, Some(name))
             }
@@ -548,19 +549,16 @@ fn parse_application(
     arena: &Arena,
     vms: &Interpreter,
     env: &RcEnv,
-    af_info: &RcAfi,
+    af_info: &SharedFrameLayout,
     fun: PoolPtr,
     rest: &[PoolPtr],
-) -> Result<SyntaxElement, String> {
-    let function = parse(arena, vms, env, af_info, fun)?;
+) -> Result<Expr, String> {
+    let function = parse_expr(arena, vms, env, af_info, fun)?;
     let args = rest
         .iter()
-        .map(|e| parse(arena, vms, env, af_info, *e))
+        .map(|e| parse_expr(arena, vms, env, af_info, *e))
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(SyntaxElement::Application(Box::new(Application {
-        function,
-        args,
-    })))
+    Ok(Expr::Application(Box::new(Application { function, args })))
 }
 
 fn parse_formals(formals: PoolPtr) -> Result<Formals, String> {
@@ -595,9 +593,9 @@ fn parse_define_syntax(
     arena: &Arena,
     vms: &Interpreter,
     env: &RcEnv,
-    af_info: &RcAfi,
+    af_info: &SharedFrameLayout,
     rest: &[PoolPtr],
-) -> Result<SyntaxElement, String> {
+) -> Result<Expr, String> {
     // TODO the actual check should not be on activation frame altitude, but on syntactic
     //      toplevelness. (eg `(define x (define y 1))` should not work).
     if af_info.borrow().altitude != 0 {
@@ -618,7 +616,7 @@ fn parse_define_syntax(
     env.borrow_mut().define_macro(&symbol, mac, env.clone());
 
     // TODO remove this somehow
-    Ok(SyntaxElement::Quote(Box::new(Quote {
+    Ok(Expr::Quote(Box::new(Quote {
         quoted: arena.root(arena.unspecific),
     })))
 }
@@ -627,13 +625,13 @@ fn parse_let_syntax(
     arena: &Arena,
     vms: &Interpreter,
     env: &RcEnv,
-    af_info: &RcAfi,
+    af_info: &SharedFrameLayout,
     rest: &[PoolPtr],
     rec: bool,
-) -> Result<SyntaxElement, String> {
+) -> Result<Expr, String> {
     check_len(rest, Some(2), None)?;
     let bindings = rest[0].list_to_vec()?;
-    let inner_env = Rc::new(RefCell::new(Environment::new(Some(env.clone()))));
+    let inner_env = Rc::new(RefCell::new(BindingEnvironment::new(Some(env.clone()))));
     let definition_env = if rec { env } else { &inner_env };
     for b in bindings.iter() {
         let binding = b.list_to_vec()?;
@@ -665,7 +663,7 @@ fn parse_let_syntax(
         &rest[1..],
         Some("[let-syntax inner lambda]".into()),
     )?;
-    Ok(SyntaxElement::Application(Box::new(Application {
+    Ok(Expr::Application(Box::new(Application {
         function: lambda,
         args: vec![],
     })))
@@ -674,16 +672,16 @@ fn parse_let_syntax(
 fn make_macro(
     arena: &Arena,
     env: &RcEnv,
-    af_info: &RcAfi,
+    af_info: &SharedFrameLayout,
     vms: &Interpreter,
     val: PoolPtr,
 ) -> Result<RootPtr, String> {
     let mac = parse_compile_run_macro(arena, env, af_info, vms, val)?;
     let mac = arena.root(mac);
     match &*mac {
-        Value::Lambda { code, .. } => {
+        Value::Closure { code, .. } => {
             let code = code.get_code_block();
-            if code.arity != 3 || code.dotted {
+            if code.required_arg_count != 3 || code.has_rest_parameter {
                 Err("macro lambda must take exactly 3 arguments".into())
             } else {
                 Ok(mac)
@@ -696,22 +694,22 @@ fn make_macro(
     }
 }
 
-/// Like parse_compile_run, but it creates a fake environment to evaluate the macro in.
-// TODO: refactor common code with parse_compile_run
+/// Like eval_datum, but it creates a fake environment to evaluate the macro in.
+// TODO: refactor common code with eval_datum
 fn parse_compile_run_macro(
     arena: &Arena,
     env: &RcEnv,
-    af_info: &RcAfi,
+    af_info: &SharedFrameLayout,
     vms: &Interpreter,
     val: PoolPtr,
 ) -> Result<PoolPtr, String> {
     let syntax_tree =
-        parse(arena, vms, env, af_info, val).map_err(|e| format!("syntax error: {}", e))?;
+        parse_expr(arena, vms, env, af_info, val).map_err(|e| format!("syntax error: {}", e))?;
     vms.global_frame
         .pp()
         .get_activation_frame()
         .borrow_mut()
-        .ensure_index(arena, get_toplevel_afi(af_info).borrow().entries);
+        .ensure_index(arena, get_toplevel_afi(af_info).borrow().slot_count);
 
     let frame = make_frame(arena, vms.global_frame.pp(), af_info);
 
@@ -723,13 +721,13 @@ fn parse_compile_run_macro(
         .map_err(|e| format!("runtime error: {}", e.pp().pretty_print()))
 }
 
-fn make_frame(arena: &Arena, global_frame: PoolPtr, af_info: &RcAfi) -> PoolPtr {
+fn make_frame(arena: &Arena, global_frame: PoolPtr, af_info: &SharedFrameLayout) -> PoolPtr {
     let parent = if let Some(p) = af_info.borrow().parent.clone() {
         p
     } else {
         return global_frame;
     };
-    let entries = af_info.borrow().entries;
+    let entries = af_info.borrow().slot_count;
     let mut frame = ActivationFrame {
         parent: Some(make_frame(arena, global_frame, &parent)),
         values: Vec::with_capacity(entries),
@@ -768,19 +766,19 @@ fn expand_macro(
     let definition_environment = Value::Environment(mac.definition_environment.clone());
     let usage_environment = Value::Environment(env.clone());
     arena.insert(Value::Integer(100.into()));
-    let syntax_tree = SyntaxElement::Application(Box::new(Application {
-        function: SyntaxElement::Quote(Box::new(Quote { quoted: mac.lambda })),
+    let syntax_tree = Expr::Application(Box::new(Application {
+        function: Expr::Quote(Box::new(Quote { quoted: mac.lambda })),
         args: vec![
-            SyntaxElement::Quote(Box::new(Quote { quoted: expr })),
-            SyntaxElement::Quote(Box::new(Quote {
+            Expr::Quote(Box::new(Quote { quoted: expr })),
+            Expr::Quote(Box::new(Quote {
                 quoted: arena.insert_rooted(usage_environment),
             })),
-            SyntaxElement::Quote(Box::new(Quote {
+            Expr::Quote(Box::new(Quote {
                 quoted: arena.insert_rooted(definition_environment),
             })),
         ],
     }));
-    vms.compile_run(&syntax_tree)
+    vms.eval_expr(&syntax_tree)
 }
 
 fn get_macro(arena: &Arena, env: &RcEnv, expr: PoolPtr) -> Option<Macro> {
@@ -829,8 +827,8 @@ fn match_symbol(env: &RcEnv, sym: &str) -> Symbol {
             "letrec-syntax" => Symbol::LetrecSyntax,
             _ => Symbol::Variable,
         },
-        Some(EnvironmentValue::Macro(m)) => Symbol::Macro(m),
-        Some(EnvironmentValue::Variable(_)) => Symbol::Variable,
+        Some(Binding::Macro(m)) => Symbol::Macro(m),
+        Some(Binding::Variable(_)) => Symbol::Variable,
     }
 }
 
@@ -907,7 +905,8 @@ fn resolve_syntactic_closure(
         let closed_env = val
             .try_get_environment()
             .expect("syntactic closure created with non-environment argument");
-        let inner_env = environment::filter(closed_env, env, free_variables)?;
+        let inner_env =
+            environment::combine_syntactic_environments(closed_env, env, free_variables)?;
         resolve_syntactic_closure(arena, &inner_env, *expr)
     } else {
         Ok((env.clone(), value))
@@ -937,7 +936,7 @@ fn get_define_target(value: PoolPtr) -> Option<DefineTarget> {
 fn define_in_env(
     arena: &Arena,
     env: &RcEnv,
-    afi: &RcAfi,
+    afi: &SharedFrameLayout,
     target: &DefineTarget,
     initialized: bool,
 ) {
@@ -954,7 +953,7 @@ fn define_in_env(
     }
 }
 
-fn get_in_env(env: &RcEnv, target: &DefineTarget) -> Option<EnvironmentValue> {
+fn get_in_env(env: &RcEnv, target: &DefineTarget) -> Option<Binding> {
     match target {
         DefineTarget::Bare(s) => env.borrow().get(s),
         DefineTarget::SyntacticClosure(val) => {
