@@ -343,21 +343,21 @@ fn parse_split_lambda(
                 &inner_afi,
                 define_data.target.get_name(),
             )?;
-            if let Some(Binding::Variable(v)) = get_in_env(&inner_env, &define_data.target) {
+            match get_in_env(&inner_env, &define_data.target) { Some(Binding::Variable(v)) => {
                 Ok(Expr::Set(Box::new(Set {
                     altitude: v.altitude,
                     depth: inner_afi.borrow().altitude - v.altitude,
                     index: v.index,
                     value,
                 })))
-            } else {
+            } _ => {
                 panic!(
                     "Expected {} in {:?} to be a variable, was {:?}.",
                     define_data.target.show(),
                     inner_env,
                     get_in_env(&inner_env, &define_data.target)
                 );
-            }
+            }}
         })
         .collect::<Result<Vec<Expr>, String>>()?;
 
@@ -722,11 +722,11 @@ fn parse_compile_run_macro(
 }
 
 fn make_frame(arena: &Arena, global_frame: PoolPtr, af_info: &SharedFrameLayout) -> PoolPtr {
-    let parent = if let Some(p) = af_info.borrow().parent.clone() {
+    let parent = match af_info.borrow().parent.clone() { Some(p) => {
         p
-    } else {
+    } _ => {
         return global_frame;
-    };
+    }};
     let entries = af_info.borrow().slot_count;
     let mut frame = ActivationFrame {
         parent: Some(make_frame(arena, global_frame, &parent)),
@@ -848,11 +848,11 @@ fn collect_internal_defines(
     let mut i = 0_usize;
 
     for statement in body.iter() {
-        let expanded_statement = if let Some(m) = get_macro(arena, env, *statement) {
+        let expanded_statement = match get_macro(arena, env, *statement) { Some(m) => {
             expand_macro_full(arena, vms, env, m, *statement)?
-        } else {
+        } _ => {
             *statement
-        };
+        }};
         if let Value::Pair(car, cdr) = &*expanded_statement {
             let (res_env, res_car) = resolve_syntactic_closure(arena, env, car.get())?;
             if let Value::Symbol(s) = &*res_car {

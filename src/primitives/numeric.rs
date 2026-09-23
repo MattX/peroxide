@@ -53,7 +53,7 @@ macro_rules! simple_operator {
 }
 
 macro_rules! unary_operation {
-    ($target:expr, $pp: expr, $operator:ident) => {
+    ($target:expr_2021, $pp: expr_2021, $operator:ident) => {
         match $target {
             Value::ComplexReal(a) => Value::ComplexReal($operator(a)),
             Value::ComplexRational(a) => Value::ComplexRational(Box::new($operator(&*a))),
@@ -69,7 +69,7 @@ macro_rules! unary_operation {
 /// Generates a numeric primitive that runs a simple fold. The provided folder must be a function
 /// (&Value, &Value) -> Value
 macro_rules! prim_fold_0 {
-    ($name:ident, $folder:ident, $fold_initial:expr) => {
+    ($name:ident, $folder:ident, $fold_initial:expr_2021) => {
         pub fn $name(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
             let values = numeric_vec(args)?;
             let result = values.iter().fold($fold_initial, |a, b| $folder(&a, &b));
@@ -575,15 +575,15 @@ pub fn make_polar(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
     }
     let magnitude = as_real(magnitude);
     let angle = as_real(angle);
-    if let (Value::Real(magnitude), Value::Real(angle)) = (magnitude, angle) {
+    match (magnitude, angle) { (Value::Real(magnitude), Value::Real(angle)) => {
         Ok(arena.insert(Value::ComplexReal(Complex::from_polar(magnitude, angle))))
-    } else {
+    } _ => {
         Err(format!(
             "arguments must be real: {}, {}",
             args[0].pretty_print(),
             args[1].pretty_print()
         ))
-    }
+    }}
 }
 
 /// Takes an argument list (vector of arena pointers), returns a vector of numeric values or

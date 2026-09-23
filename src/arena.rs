@@ -101,7 +101,7 @@ impl Arena {
         let values = heap::RHeap::with_gc_mode(gc_mode);
 
         macro_rules! root {
-            ($i: ident, $x: expr) => {
+            ($i: ident, $x: expr_2021) => {
                 roots.push(values.allocate_rooted($x));
                 let $i = roots.last().unwrap().ptr;
             };

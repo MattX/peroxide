@@ -150,7 +150,7 @@ fn to_string_vec(args: &[PoolPtr]) -> Result<Vec<Ref<String>>, String> {
 }
 
 macro_rules! string_cmp {
-    ($fun:ident, $w:ident, $e:expr) => {
+    ($fun:ident, $w:ident, $e:expr_2021) => {
         pub fn $fun(arena: &Arena, args: &[PoolPtr]) -> Result<PoolPtr, String> {
             let strings = to_string_vec(args)?;
             Ok(arena.insert(Value::Boolean(strings.as_slice().windows(2).all(|$w| $e))))

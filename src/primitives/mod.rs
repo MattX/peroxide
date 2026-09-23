@@ -96,7 +96,7 @@ mod syntactic_closure;
 mod vector;
 
 macro_rules! simple_primitive {
-    ($name:expr, $implementation:ident) => {
+    ($name:expr_2021, $implementation:ident) => {
         Primitive {
             name: $name,
             implementation: PrimitiveImplementation::Simple($implementation),
