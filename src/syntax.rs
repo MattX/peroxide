@@ -771,7 +771,6 @@ fn expand_macro(
 ) -> Result<RootPtr, String> {
     let definition_environment = Value::Environment(mac.definition_environment.clone());
     let usage_environment = Value::Environment(env.clone());
-    arena.insert(Value::Integer(100.into()));
     let syntax_tree = Expr::Application(Box::new(Application {
         function: Expr::Quote(Box::new(Quote { quoted: mac.lambda })),
         args: vec![

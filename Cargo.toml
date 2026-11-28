@@ -7,7 +7,6 @@ publish = false
 edition = "2024"
 
 [dependencies]
-bitvec = "1.1.1"
 clap = "2.34"
 ctrlc = "3.5"
 log = "0.4"

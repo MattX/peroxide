@@ -419,6 +419,12 @@ fn call_cc_roots_continuation_during_argument_frame_allocation() {
 }
 
 #[test]
+fn gc_during_error_handling() {
+    let interpreter = Interpreter::new(GcMode::DebugHeavy);
+    assert!(execute(&interpreter, "((lambda (x) x))").is_err());
+}
+
+#[test]
 fn call_cc_traces_saved_return_code_block() {
     let interpreter = Interpreter::new(GcMode::DebugHeavy);
     assert_eq!(

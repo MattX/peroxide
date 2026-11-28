@@ -198,16 +198,25 @@ pub fn run(code: RootPtr, pc: usize, env: PoolPtr, int: &Interpreter) -> Result<
     };
     int.arena.root_vm(&vm);
     let res = loop {
+        int.arena.collect_pending_gc();
         if int.interruptor.load(Relaxed) {
             int.interruptor.store(false, Relaxed);
             break Err(int
                 .arena
                 .insert_rooted(Value::String(RefCell::new("interrupted".into()))));
         };
-        match run_one_instruction(int, &mut vm) {
+        int.arena.begin_vm_instruction();
+        let instruction_result = run_one_instruction(int, &mut vm);
+        int.arena.end_vm_instruction(&vm);
+        match instruction_result {
             Ok(true) => break Ok(int.arena.root(vm.value)),
             Ok(_) => (),
-            Err(e) => break handle_error(int, &mut vm, e),
+            Err(e) => {
+                int.arena.begin_vm_instruction();
+                let result = handle_error(int, &mut vm, e);
+                int.arena.end_vm_instruction(&vm);
+                break result;
+            }
         }
     };
     int.arena.unroot_vm();

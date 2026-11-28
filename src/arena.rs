@@ -81,6 +81,18 @@ impl Arena {
         self.heap.unroot_vm();
     }
 
+    pub fn begin_vm_instruction(&self) {
+        self.heap.begin_vm_instruction();
+    }
+
+    pub fn end_vm_instruction(&self, vm: &Vm) {
+        self.heap.end_vm_instruction(vm);
+    }
+
+    pub fn collect_pending_gc(&self) {
+        self.heap.collect_pending_gc();
+    }
+
     pub fn insert_rooted(&self, v: Value) -> RootPtr {
         self.root(self.insert(v))
     }

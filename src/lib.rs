@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-extern crate bitvec;
 extern crate core;
 extern crate log;
 extern crate num_bigint;
